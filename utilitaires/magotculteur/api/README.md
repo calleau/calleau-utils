@@ -83,7 +83,7 @@ Mesurée sur 94 matchs (Betclic, réglages du debug du 17/09), 4 workers :
 | 1 à 3 matchs, toutes méthodes | ~45 s | 176 408 |
 | 1 à 3 matchs, sans « Asymétrique » | ~21 s | 148 633 |
 
-Les combinés à 3 matchs font l'essentiel du temps, sans améliorer le meilleur résultat sur ces données. Seuls les 30 meilleurs matchs entrent dans les combinés.
+Les combinés à 3 matchs font l'essentiel du temps, sans améliorer le meilleur résultat sur ces données. Seuls les 30 meilleurs matchs entrent dans les combinés (pris alternativement dans un classement uni-site et un classement multi-sites).
 
 ## En local
 

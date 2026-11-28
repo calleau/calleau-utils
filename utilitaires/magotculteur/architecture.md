@@ -259,6 +259,8 @@ rate = 1 / Σ(1 / odds_i)          (cash — retour égal)
 
 **Multi-matchs** : pour N matchs, le calcul parcourt toutes les combinaisons de N événements (top-30 par score), puis le produit cartésien des covering sets de chaque match.
 
+**Choix des 30 matchs** (`getTopEvents`, v7.15.0) : chaque match reçoit deux notes, sur ses covering sets combinables et sans exchange : **uni-site** (toutes les issues sur un même site obligatoire) et **multi-sites** (chaque issue sur un site obligatoire ou sur le meilleur autre site, au moins une sur un site obligatoire ; en freebet : freebet sur les sites obligatoires, cash ailleurs, taux = (1 − Σ 1/o cash) / Σ 1/(o − 1) freebet). Les 30 matchs sont pris alternativement dans les deux classements, chacun seulement si son placement est coché. Sans site obligatoire, tous les sites sont notés.
+
 **Couvertures asymétriques** (option activable, v7.11.0, `getAsymStructures`) : chaque issue du match ancre est jouée seule ou combinée avec son propre ensemble de couverture des autres matchs (au moins deux issues combinées avec des ensembles différents). L'ancien « asymétrique » (une issue seule, les autres combinées avec le même ensemble) était un cas de l'asym. léger et a été supprimé.
 
 #### Méthode 4 — Couverture multi-sites (`computeMultiSite`)

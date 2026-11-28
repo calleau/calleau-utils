@@ -814,29 +814,82 @@ function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { sat
 
 // ===== EVENT SCORING / SELECTION =====
 
-function scoreEventForSite(data: any, eventKey: string, site: string, opts: EngineOpts): number {
+// Les matchs retenus ne servent qu'aux combinés simultanés : notés sur leurs ensembles de
+// couverture combinables (getComboCoverSets), sans exchange (pas de combinés).
+function comboSideOdds(data: any, eventKey: string, legs: LegRef[], site: string, opts: EngineOpts): number {
+  const val = data[eventKey]?.markets?.[legs[0].marketName]?.[legs[0].outcomeName]?.[site];
+  if (val == null || isExchange(val)) return 0;
+  return legGroupOdds(data, legs, site, opts.coteMinParSelection) ?? 0;
+}
+
+// Note uni-site : toutes les issues sur un même site (le meilleur des sites notés).
+function scoreEventUni(data: any, eventKey: string, sites: string[], opts: EngineOpts): number {
   let best = 0;
-  for (const coverSet of getCoverSets(data, eventKey, opts)) {
-    const odds = coverSet.map(lg => legGroupOdds(data, lg, site, opts.coteMinParSelection) ?? 0);
-    if (odds.some(o => o <= 1)) continue;
-    const r = opts.betType === 'fb'
-      ? 1 / odds.reduce((s, o) => s + 1 / (o - 1), 0)
-      : 1 / odds.reduce((s, o) => s + 1 / o, 0);
-    if (r > best) best = r;
+  for (const site of sites) {
+    for (const coverSet of getComboCoverSets(data, eventKey, opts)) {
+      const odds = coverSet.map(lg => comboSideOdds(data, eventKey, lg, site, opts));
+      if (odds.some(o => o <= 1)) continue;
+      const r = opts.betType === 'fb'
+        ? 1 / odds.reduce((s, o) => s + 1 / (o - 1), 0)
+        : 1 / odds.reduce((s, o) => s + 1 / o, 0);
+      if (r > best) best = r;
+    }
   }
   return best;
 }
 
+// Note multi-sites (C6, v7.15.0) : chaque issue sur un site obligatoire ou sur le meilleur autre
+// site, au moins une sur un site obligatoire. Freebet : freebet sur les issues des sites
+// obligatoires, cash ailleurs, taux = (1 − Σ 1/o cash) / Σ 1/(o − 1) freebet (cf. makeSimultResult).
+function scoreEventMulti(data: any, eventKey: string, oblig: string[], others: string[], opts: EngineOpts): number {
+  const fb = opts.betType === 'fb';
+  const bestOdds = (sites: string[], lg: LegRef[]) => sites.reduce((m, s) => Math.max(m, comboSideOdds(data, eventKey, lg, s, opts)), 0);
+  let best = 0;
+  for (const cs of getComboCoverSets(data, eventKey, opts)) {
+    const oO = cs.map(lg => bestOdds(oblig, lg));
+    const oX = cs.map(lg => bestOdds(others, lg));
+    for (let mask = 1; mask < (1 << cs.length); mask++) {
+      let alpha = 0, beta = 0, ok = true;
+      for (let i = 0; i < cs.length && ok; i++) {
+        const onOblig = (mask >> i) & 1;
+        const o = onOblig ? oO[i] : oX[i];
+        if (!(o > 1)) { ok = false; break; }
+        if (fb && onOblig) beta += 1 / (o - 1); else alpha += 1 / o;
+      }
+      if (!ok) continue;
+      const r = fb ? (1 - alpha) / beta : 1 / alpha;
+      if (r > best) best = r;
+    }
+  }
+  return best;
+}
+
+// Les TOP_EVENTS matchs des combinés simultanés : pris alternativement dans le classement
+// uni-site et dans le classement multi-sites (selon les placements cochés), pour qu'un match
+// intéressant seulement en multi-sites puisse être combiné (C6).
 function getTopEvents(data: any, opts: EngineOpts): string[] {
   const obligSites = getObligatorySites(opts);
-  const allSites = Object.keys(opts.sites);
-  const sitesToScore = obligSites.length > 0 ? obligSites : (allSites.length > 0 ? allSites : collectSites(data));
-  return Object.keys(data)
-    .map(ek => ({ ek, score: Math.max(...sitesToScore.map(s => scoreEventForSite(data, ek, s, opts))) }))
+  const allSites = Object.keys(opts.sites).length > 0 ? Object.keys(opts.sites) : collectSites(data);
+  const oblig = obligSites.length > 0 ? obligSites : allSites;
+  const others = allSites.filter(s => !oblig.includes(s));
+  const keys = Object.keys(data);
+  const ranking = (score: (ek: string) => number) => keys
+    .map(ek => ({ ek, score: score(ek) }))
     .filter(x => x.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, TOP_EVENTS)
     .map(x => x.ek);
+  const lists: string[][] = [];
+  if (opts.allowUni) lists.push(ranking(ek => scoreEventUni(data, ek, oblig, opts)));
+  if (opts.allowMulti) lists.push(ranking(ek => scoreEventMulti(data, ek, oblig, others, opts)));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; out.length < TOP_EVENTS && lists.some(l => i < l.length); i++) {
+    for (const l of lists) {
+      const ek = l[i];
+      if (ek && !seen.has(ek) && out.length < TOP_EVENTS) { seen.add(ek); out.push(ek); }
+    }
+  }
+  return out;
 }
 
 // ===== SIMULT COMPUTATION =====
