@@ -536,6 +536,7 @@ Affiche en € la perte totale du covering set
 
 ### Taux
 Affiche le TRJ du covering set (en Freebet : le taux de conversion, profit / freebets utilisés, priorité 2 comprise). En Freebet, les résultats sont triés par taux ; la colonne Taux est triable.
+En Cash, les résultats sont triés par profit, et non par taux : le montant d'une mission étant fixé (ex. « Mise min. par pari »), le meilleur résultat est celui qui la remplit au moindre coût. Un meilleur taux demande souvent bien plus de couvertures, donc une perte plus grande (fichier du 13/11 : 93,3 % pour −0,84 € contre 96,2 % pour −4,70 €, même mission de 10 € sur VBET).
 Couleur : en Cash, vert à partir de 97 % (perte ≤ 3 %), orange à partir de 93 %, rouge en dessous ; en Freebet (taux de conversion), vert à partir de 75 %, orange à partir de 55 %.
 
 ### Filtres par colonne
