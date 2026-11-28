@@ -257,7 +257,8 @@ function collectLegsForSite(data: any, site: string, opts: EngineOpts): Leg[] {
         const fbVal = oddsMap[site];
         if (fbVal == null) continue;
 
-        // Back principal candidate
+        // Back principal candidate. Pas sur un exchange : il ne propose pas de combinés (C4).
+        if (isExchange(fbVal)) continue;
         const b = getBackOdds(fbVal);
         const bGross = getBackOddsGross(fbVal) ?? b;
         // Pas de filtre coteMin par sélection : en séquentiel, la cote min. porte sur la cote
@@ -562,8 +563,10 @@ function scoreLegsArray(data: any, legsArray: LegRef[][], opts: EngineOpts): num
     // site whose displayOdds < coteMin. If no obligatory site meets coteMin AND no
     // non-obligatory site offers this group as a cover fallback, the split has no valid
     // placement — drop it so it doesn't waste MAX_ASYMLIGHT slots on unusable candidates.
-    if (opts.coteMin > 0 && obligSet.size > 0 && bestOblig < opts.coteMin && !hasNonOblig) return null;
-    if (opts.coteMin > 0 && obligSet.size === 0 && bestO < opts.coteMin) return null;
+    // Un Lay n'est pas soumis à la cote min. (C3).
+    const isLayGroup = legs.some(l => l.betType === 'Lay');
+    if (!isLayGroup && opts.coteMin > 0 && obligSet.size > 0 && bestOblig < opts.coteMin && !hasNonOblig) return null;
+    if (!isLayGroup && opts.coteMin > 0 && obligSet.size === 0 && bestO < opts.coteMin) return null;
     invSum += opts.betType === 'fb' ? 1 / (bestO - 1) : 1 / bestO;
     if (bestO > maxO) maxO = bestO;
     if (bestO < minO) minO = bestO;
@@ -696,6 +699,8 @@ function legGroupInfo(data: any, legRefs: LegRef[], site: string, coteMinPerSel:
     return { effOdds, displayOdds: lay.lGross, isLay: true, layInfo: lay };
   }
   // All-Back combo. effOdds (math) = product of net; displayOdds = product of gross.
+  // Cotes min. / max. et cote min. par sélection : toujours comparées à la cote brute (affichée)
+  // (C4, v7.14.0).
   // Note: coteMinPerSel filtering is NOT applied here — the caller (makeSimultResult)
   // applies it only to principal-site groups, since covers on other sites should not
   // be filtered by the principal-site coteMinParSelection.
@@ -751,7 +756,8 @@ function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { sat
 
   for (const [site, cfg] of Object.entries(opts.sites)) {
     // Une mission se fait toujours en cash (spécification) : les paris freebet ne comptent pas.
-    const siteBets = bets.filter(b => b.site === site && b.betType !== 'fb');
+    // Les Lay non plus : ils ne servent qu'à couvrir (pas de mission sur un exchange, C3).
+    const siteBets = bets.filter(b => b.site === site && b.betType !== 'fb' && !b.legs.some(l => l.betType === 'Lay'));
 
     for (const mission of cfg.missions) {
       const minLegs = mission.nbCombinesMin || 1;
@@ -763,7 +769,7 @@ function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { sat
           let legOk = true;
           for (const lg of bet.legs) {
             const val = data[lg.eventKey]?.markets?.[lg.marketName]?.[lg.outcomeName]?.[bet.site];
-            const o = getBackOdds(val);
+            const o = getBackOddsGross(val);
             if (!o || o < mission.coteMinParSelection) { legOk = false; break; }
           }
           if (!legOk) continue;
@@ -881,8 +887,9 @@ function makeSimultResult(
   const obligSites = new Set(getObligatorySites(opts));
   for (let i = 0; i < n; i++) {
     const isOblig = obligSites.size === 0 || obligSites.has(sitePerGroup[i]);
-    if (!isOblig) continue;
-    // Compare against displayOdds (the user-visible odds). For Lay this is lNet.
+    // Un Lay ne sert qu'à couvrir : jamais soumis aux cotes min. / max. (C3, v7.13.0).
+    if (!isOblig || groupInfos[i].isLay) continue;
+    // Compare against displayOdds (the user-visible odds, gross).
     if (opts.coteMin > 0 && groupInfos[i].displayOdds < opts.coteMin) return null;
     if (aboveCoteMax(groupInfos[i].displayOdds, opts)) return null;
   }
@@ -909,7 +916,7 @@ function makeSimultResult(
         if (!isFbBet[i] || betsLegsArray[i].length <= 1) continue;
         for (const lr of betsLegsArray[i]) {
           const val = data[lr.eventKey]?.markets?.[lr.marketName]?.[lr.outcomeName]?.[sitePerGroup[i]];
-          const o = getBackOdds(val);
+          const o = getBackOddsGross(val);
           if (!o || o < opts.coteMinParSelection) return null;
         }
       }
@@ -1016,6 +1023,7 @@ function makeSimultResult(
       const site = sitePerGroup[i];
       const cfg = opts.sites[site];
       if (!cfg) return false;
+      if (groupInfos[i].isLay) return false; // un Lay ne compte pour aucune mission (C3)
       const legCount = betsLegsArray[i].length;
       const dispOdds = groupInfos[i].displayOdds;
       for (const m of cfg.missions) {
@@ -1026,7 +1034,7 @@ function makeSimultResult(
           let ok = true;
           for (const lg of betsLegsArray[i]) {
             const val = data[lg.eventKey]?.markets?.[lg.marketName]?.[lg.outcomeName]?.[site];
-            const o = getBackOdds(val);
+            const o = getBackOddsGross(val);
             if (!o || o < m.coteMinParSelection) { ok = false; break; }
           }
           if (!ok) continue;
@@ -1050,7 +1058,7 @@ function makeSimultResult(
         if (legRefs.length <= 1 || groupInfos[i].isLay) continue;
         for (const lr of legRefs) {
           const val = data[lr.eventKey]?.markets?.[lr.marketName]?.[lr.outcomeName]?.[sitePerGroup[i]];
-          const o = getBackOdds(val);
+          const o = getBackOddsGross(val);
           if (!o || o < opts.coteMinParSelection) return null;
         }
       }
@@ -1308,7 +1316,7 @@ function makeMultiP1Result(
       if (opts.coteMin > 0 && info.displayOdds < opts.coteMin) continue;
       if (aboveCoteMax(info.displayOdds, opts)) continue;
       if (opts.coteMinParSelection > 0 && legs.length > 1 && legs.some(lr => {
-        const o = getBackOdds(data[lr.eventKey]?.markets?.[lr.marketName]?.[lr.outcomeName]?.[s]);
+        const o = getBackOddsGross(data[lr.eventKey]?.markets?.[lr.marketName]?.[lr.outcomeName]?.[s]);
         return !o || o < opts.coteMinParSelection;
       })) continue;
       fo.push({ site: s, info, v: -1 });
@@ -1462,7 +1470,7 @@ function trySimult(
       // au lieu de faire rejeter la combinaison.
       if ((opts.coteMax ?? 0) > 0 && (obligSites.length === 0 || obligSites.includes(site))) {
         const info = legGroupInfo(data, legRefs, site, opts.coteMinParSelection);
-        if (!info || aboveCoteMax(info.displayOdds, opts)) continue;
+        if (!info || (!info.isLay && aboveCoteMax(info.displayOdds, opts))) continue;
       }
       if (!best || o > best.odds) best = { site, odds: o };
     }
@@ -1822,6 +1830,7 @@ function multiIssueSeqLegs(data: any, eventKey: string, sets: LegRef[][][], site
         const lr = sides[j];
         if (lr.betType !== 'Back') break;
         const v = priced(lr, site);
+        if (isExchange(v)) break; // pas de combiné sur un exchange (C4)
         const b = getBackOdds(v);
         if (!b || b <= 1) break;
         principal.push({ marketName: lr.marketName, outcomeName: lr.outcomeName, b, bGross: getBackOddsGross(v) ?? b });
@@ -1908,7 +1917,7 @@ function seqPool(legs: SeqLeg[], opts: EngineOpts): SeqLeg[] {
     // is ranked by b/bestK (coverage efficiency), which often favors moderate-odds
     // legs over high-odds ones — leaving few or no combos where all legs satisfy
     // the per-selection minimum.
-    .filter(l => opts.coteMinParSelection <= 0 || l.principal.every(p => p.b >= opts.coteMinParSelection))
+    .filter(l => opts.coteMinParSelection <= 0 || l.principal.every(p => p.bGross >= opts.coteMinParSelection))
     // Cote max : une issue au-dessus donnerait un combiné au-dessus (cotes > 1).
     .filter(l => !l.principal.some(p => aboveCoteMax(p.bGross, opts)))
     .sort((a, b) => (opts.betType === 'fb'
@@ -1989,7 +1998,7 @@ function computeSeq(data: any, opts: EngineOpts, prep: SeqPrep, progress: Progre
       const pool = poolPerSite.get(site)!;
 
       const trySeqCombo = (legList: SeqLeg[]) => {
-        if (opts.coteMinParSelection > 0 && legList.some(l => l.principal.some(p => p.b < opts.coteMinParSelection))) return;
+        if (opts.coteMinParSelection > 0 && legList.some(l => l.principal.some(p => p.bGross < opts.coteMinParSelection))) return;
         // Pas de matrice d'issues croisées en séquentiel (cf. doc « Symétrie ») : toujours 'sym'.
         // Le flag allowAsym ne s'applique qu'au simultané.
         const symmetry: 'sym' = 'sym';

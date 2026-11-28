@@ -113,9 +113,12 @@ Indique que dans un covering set, tous les paris qui sont placés sur le site pr
 ##### Cote minimum
 Corresponds à la côte minimum des paris qui sont placé sur le site principal.
 Pour un combiné, c'est la cote du combiné qui est comparée, en simultané comme en séquentiel (la « Cote minimum par séléction » porte sur chaque match).
+Un Lay n'y est jamais soumis (ni à la cote maximum) et ne compte pour aucune mission : il ne sert qu'à couvrir (il n'y a pas de mission sur les exchanges).
+Cote comparée : la cote brute, celle affichée (avant commission d'un exchange), pour la cote minimum, la cote maximum et la cote minimum par séléction, globales comme de mission.
 
 ##### Cote minimum par séléction
 Corresponds à la côte minimum par séléction des paris qui sont placé sur le site principal.
+Un exchange ne propose pas de combinés : aucun combiné n'y est placé, en simultané comme en séquentiel (il reste utilisable pour les couvertures).
 
 
 #### Mode avancé
