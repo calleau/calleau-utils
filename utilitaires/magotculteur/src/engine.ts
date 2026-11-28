@@ -188,7 +188,13 @@ function findOutcomeEntry(market: any, outcomeName: string): [string, any] | nul
 
 // ===== COVER SEARCH (for sequential method) =====
 
-function findCoversForOutcome(event: any, mainMarketName: string, mainOutcomeName: string, mainBetType: 'Back' | 'Lay', site: string, opts: EngineOpts): Cover[] {
+// Placement d'un combiné séquentiel (C9, v7.16.0) : uni-site = toutes les couvertures sur le site
+// du combiné ; multi-sites = toutes sur d'autres sites. Calculés séparément (prepareSeq), jamais
+// mélangés dans un même résultat.
+type SeqPlacement = 'uni' | 'multi';
+const seqSiteAllowed = (s: string, site: string, placement: SeqPlacement) => (s === site) === (placement === 'uni');
+
+function findCoversForOutcome(event: any, mainMarketName: string, mainOutcomeName: string, mainBetType: 'Back' | 'Lay', site: string, placement: SeqPlacement, opts: EngineOpts): Cover[] {
   const covers: Cover[] = [];
   const seen = new Set<string>();
   for (const rule of opts.coverageRules) {
@@ -212,9 +218,8 @@ function findCoversForOutcome(event: any, mainMarketName: string, mainOutcomeNam
           for (const [s, val] of Object.entries(oddsMap as any)) {
             if (resolved.betType === 'Lay' && s === site) continue;
             // Uni-site / Multi-sites (séquentiel) : la couverture est sur le site du
-            // principal (uni) ou sur un autre (multi). Filtrer ici plutôt que les
-            // résultats, sinon bestCover peut tomber sur une méthode décochée.
-            if (s === site ? !opts.allowUni : !opts.allowMulti) continue;
+            // principal (uni) ou sur un autre (multi).
+            if (!seqSiteAllowed(s, site, placement)) continue;
             if (resolved.betType === 'Lay') {
               const lay = getLayInfo(val);
               if (!lay) continue;
@@ -244,7 +249,7 @@ function findCoversForOutcome(event: any, mainMarketName: string, mainOutcomeNam
   return covers;
 }
 
-function collectLegsForSite(data: any, site: string, opts: EngineOpts): Leg[] {
+function collectLegsForSite(data: any, site: string, placement: SeqPlacement, opts: EngineOpts): Leg[] {
   const legs: Leg[] = [];
   for (const [eventKey, event] of Object.entries(data) as [string, any][]) {
     const evName = eventDisplayName(eventKey, event);
@@ -264,7 +269,7 @@ function collectLegsForSite(data: any, site: string, opts: EngineOpts): Leg[] {
         // Pas de filtre coteMin par sélection : en séquentiel, la cote min. porte sur la cote
         // du combiné (trySeqCombo), comme en simultané.
         if (b && b > 1 && bGross) {
-          const covers = findCoversForOutcome(event, marketName, outcomeName, 'Back', site, opts);
+          const covers = findCoversForOutcome(event, marketName, outcomeName, 'Back', site, placement, opts);
           if (covers.length) {
             const bestCover = covers.reduce((best, cov) => cov.k < best.k ? cov : best);
             legs.push({ eventKey, evName, evDate, evComp, dateTime, marketName, outcomeName, betType: 'Back', b, bGross, layInfo: null, covers, bestCover, bestK: bestCover.k });
@@ -1831,7 +1836,7 @@ function seqLegFromLeg(l: Leg, data: any, opts: EngineOpts): SeqLeg {
 
 // Sélections tirées des règles à 3 issues ou plus (ensembles de couverture d'un match) : chaque
 // partage des issues entre jouées (1 ou 2, Back cotées sur le site du combiné) et couvertes.
-function multiIssueSeqLegs(data: any, eventKey: string, sets: LegRef[][][], site: string, opts: EngineOpts): SeqLeg[] {
+function multiIssueSeqLegs(data: any, eventKey: string, sets: LegRef[][][], site: string, placement: SeqPlacement, opts: EngineOpts): SeqLeg[] {
   const event = data[eventKey];
   const dateTime = event?.dateTime ? new Date(event.dateTime).getTime() : null;
   const priced = (lr: LegRef, s: string) => event?.markets?.[lr.marketName]?.[lr.outcomeName]?.[s];
@@ -1842,7 +1847,7 @@ function multiIssueSeqLegs(data: any, eventKey: string, sets: LegRef[][][], site
   const coverSide = (lr: LegRef): SeqCoverSide | null => {
     let best: SeqCoverSide | null = null;
     for (const s of sites) {
-      if (s === site ? !opts.allowUni : !opts.allowMulti) continue;
+      if (!seqSiteAllowed(s, site, placement)) continue;
       const v = priced(lr, s);
       if (v == null) continue;
       let side: SeqCoverSide;
@@ -1915,15 +1920,15 @@ function multiIssueSeqLegs(data: any, eventKey: string, sets: LegRef[][][], site
 
 // Sélections séquentielles d'un site : pour chaque ensemble d'issues jouées, la couverture la
 // moins chère (règle à 2 issues ou couverture répartie).
-function collectSeqLegs(data: any, site: string, opts: EngineOpts, multiSets: Map<string, LegRef[][][]>): SeqLeg[] {
+function collectSeqLegs(data: any, site: string, placement: SeqPlacement, opts: EngineOpts, multiSets: Map<string, LegRef[][][]>): SeqLeg[] {
   const best = new Map<string, SeqLeg>();
   const add = (l: SeqLeg) => {
     const k = l.eventKey + '|' + l.principal.map(p => `${p.marketName}#${p.outcomeName}`).sort().join('+');
     const cur = best.get(k);
     if (!cur || l.bestK < cur.bestK) best.set(k, l);
   };
-  for (const l of collectLegsForSite(data, site, opts)) add(seqLegFromLeg(l, data, opts));
-  for (const [ek, sets] of multiSets) for (const l of multiIssueSeqLegs(data, ek, sets, site, opts)) add(l);
+  for (const l of collectLegsForSite(data, site, placement, opts)) add(seqLegFromLeg(l, data, opts));
+  for (const [ek, sets] of multiSets) for (const l of multiIssueSeqLegs(data, ek, sets, site, placement, opts)) add(l);
   return [...best.values()];
 }
 
@@ -2001,9 +2006,9 @@ function forEachSeqChain<T extends { dateTime: number | null; eventKey: string; 
 }
 
 interface SeqPrep {
-  sitesToUse: string[];
   nList: number[];
-  poolPerSite: Map<string, SeqLeg[]>;
+  // Une liste de sélections par site du combiné et par placement coché (uni, multi).
+  pools: { site: string; placement: SeqPlacement; pool: SeqLeg[] }[];
   total: number; // combinés parcourus, tous shards confondus
 }
 
@@ -2024,19 +2029,21 @@ function prepareSeq(data: any, opts: EngineOpts): SeqPrep | null {
     if (sets.length) multiSets.set(ek, sets);
   }
 
-  const poolPerSite = new Map<string, SeqLeg[]>();
-  for (const site of sitesToUse) poolPerSite.set(site, seqPool(collectSeqLegs(data, site, opts, multiSets), opts));
+  const placements: SeqPlacement[] = [...(opts.allowUni ? ['uni' as const] : []), ...(opts.allowMulti ? ['multi' as const] : [])];
+  const pools: SeqPrep['pools'] = [];
+  for (const site of sitesToUse)
+    for (const placement of placements)
+      pools.push({ site, placement, pool: seqPool(collectSeqLegs(data, site, placement, opts, multiSets), opts) });
 
   // Combinés de 2 à 5 sélections (un simple n'a rien de séquentiel : simultané).
   const nList = opts.allowedNLegs.filter(x => x >= 2 && x <= 5);
   let total = 0;
   for (const n of nList)
-    for (const site of sitesToUse) forEachSeqChain(poolPerSite.get(site)!, n, () => { total++; });
-  return { sitesToUse, nList, poolPerSite, total };
+    for (const { pool } of pools) forEachSeqChain(pool, n, () => { total++; });
+  return { nList, pools, total };
 }
 
 function computeSeq(data: any, opts: EngineOpts, prep: SeqPrep, progress: Progress, shard?: ComputeShard): CoveringSetResult[] {
-  const { sitesToUse, poolPerSite } = prep;
 
   const results: CoveringSetResult[] = [];
   let seqCounter = 0;
@@ -2044,11 +2051,10 @@ function computeSeq(data: any, opts: EngineOpts, prep: SeqPrep, progress: Progre
   for (const n of prep.nList) {
     const detail = `Combinés de ${n} • Séquentiel`;
 
-    for (const site of sitesToUse) {
+    for (const { site, pool } of prep.pools) {
       // Freebet : la mise des combinés est le freebet disponible du site (en mode simple,
       // c'est le montant saisi). opts.amount ne sert que de secours.
       const fbStake = (opts.sites[site]?.freebetAmount ?? 0) > 0 ? opts.sites[site].freebetAmount : opts.amount;
-      const pool = poolPerSite.get(site)!;
 
       const trySeqCombo = (legList: SeqLeg[]) => {
         if (opts.coteMinParSelection > 0 && legList.some(l => l.principal.some(p => p.bGross < opts.coteMinParSelection))) return;

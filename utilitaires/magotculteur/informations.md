@@ -287,7 +287,7 @@ En séquentiel, les couvertures sont alors toutes sur le site du combiné.
 
 #### Multi-sites
 Les paris du covering set sont placés sur au moins deux sites différents. Il doit toujours y avoir au moins un pari sur chaque site considérés comme obligatoires.
-En séquentiel, les couvertures sont alors toutes sur d'autres sites que celui du combiné.
+En séquentiel, les couvertures sont alors toutes sur d'autres sites que celui du combiné. Avec Uni-site et Multi-sites cochés, chaque combiné séquentiel est proposé dans les deux variantes, jamais avec un mélange des deux.
 
 ### Symetrie
 La symétrie d'un convering set n'est prise en compte seulement s'il contient au moins un combiné sur au moins deux events. La symetrie va correspondre au fait d'avoir ou non les paris du deuxieme event, de la même façon pour chaque séléction du premier event

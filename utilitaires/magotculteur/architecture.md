@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.15.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.16.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -266,7 +266,7 @@ Le combiné de N sélections Back (2 à 5) est placé sur un site (jamais un exc
 
 **Sites du combiné** (`prepareSeq`) : les sites obligatoires ; sans site obligatoire, les sites en freebet (Freebet) ou tous les sites (Cash).
 
-**Sélections** (`SeqLeg`, `collectSeqLegs`) : une ou deux issues jouées (`MAX_SEQ_PRINCIPAL_ISSUES`, cote équivalente b = 1/Σ 1/b, supérieure à 1), les autres issues de la règle couvertes chacune sur son meilleur site (cote effective équivalente E = 1/Σ 1/e, k = E/(E−1)). Règles à 2 issues : `findCoversForOutcome` ; à 3 issues ou plus : ensembles de `getCoverSets`. Plusieurs combinés si des issues jouées sont multiples (produit cartésien ; tous rapportent X ; freebet : X = S / Σ 1/(B_c − 1)). Couverture sur le site du combiné seulement si l'uni-site est coché, sur un autre site seulement si le multi-sites l'est ; le résultat est uni-site si tous ses paris sont sur un même site, multi-sites sinon. Par site, les 50 meilleures sélections (`seqPool`, `TOP_SEQ`), après les filtres de cote min. par sélection et de cote max.
+**Sélections** (`SeqLeg`, `collectSeqLegs`) : une ou deux issues jouées (`MAX_SEQ_PRINCIPAL_ISSUES`, cote équivalente b = 1/Σ 1/b, supérieure à 1), les autres issues de la règle couvertes chacune sur son meilleur site (cote effective équivalente E = 1/Σ 1/e, k = E/(E−1)). Règles à 2 issues : `findCoversForOutcome` ; à 3 issues ou plus : ensembles de `getCoverSets`. Plusieurs combinés si des issues jouées sont multiples (produit cartésien ; tous rapportent X ; freebet : X = S / Σ 1/(B_c − 1)). **Placement** (`SeqPlacement`, v7.16.0) : les sélections sont préparées une fois par placement coché, **uni-site** (toutes les couvertures sur le site du combiné) et **multi-sites** (toutes sur d'autres sites, Lay compris), jamais mélangés dans un même résultat ; avec les deux cochés, chaque combiné sort dans les deux variantes. Par site du combiné et par placement, les 50 meilleures sélections (`seqPool`, `TOP_SEQ`), après les filtres de cote min. par sélection et de cote max.
 
 **Chaînes** (`forEachSeqChain`) : matchs distincts, chacun commençant une fois le résultat du précédent connu : coup d'envoi du précédent + durée jusqu'à son résultat (`seqResultDelayMs` : sport du match, 1re mi-temps si ses marchés joués le sont, `sport-durations.json` ou durées personnalisées) + marge. Sans `seqTiming` : 90 min entre coups d'envoi. Les matchs sans date sont écartés.
 
@@ -293,7 +293,7 @@ Choix assumé (v7.11.0, F17) : le moteur renvoie **toutes les variantes** d'une 
 
 - **Simultané** (`computeSimult`, `bestPerCombo`) : clé = combinaison de matchs + paris (marché et issue de chaque pari) + méthode (`sym`, `asym`, `asym-light` avec son match ancre) + placement (uni / multi) + sites des paris. Pour une même clé, le meilleur profit est gardé (les répartitions de sites essayées par `trySimult` peuvent donner deux fois la même).
 - **Plusieurs sites en priorité 1** (freebet) : un seul résultat par ensemble de couverture (programme linéaire, `makeMultiP1Result`).
-- **Séquentiel** (`computeSeq`) : un résultat par combiné (chaîne de sélections) et par site du combiné, sans fusion.
+- **Séquentiel** (`computeSeq`) : un résultat par combiné (chaîne de sélections), par site du combiné et par placement (uni / multi), sans fusion.
 
 Volume : plusieurs dizaines de milliers de résultats sont courants (environ 176 000 pour 94 matchs, combinés de 1 à 3, toutes méthodes). L'interface les trie et les affiche par pages de 50 (« Afficher plus »), avec un filtre par colonne (dont la méthode) ; l'API ne renvoie que les `limit` meilleurs. Cotorico filtre ensuite ces variantes (ex. un seul pari sur le bookmaker) : ne garder qu'un résultat par combinaison de matchs lui en ferait perdre.
 
