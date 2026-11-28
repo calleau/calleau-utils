@@ -339,31 +339,33 @@ M1 2
 Seule la méthode Simultané produit des résultats asymétriques légers (incompatible avec le paradigme séquentiel qui repose sur un unique pari principal). Pour contenir la combinatoire, le calculateur ne retient que les top 20 variantes les plus prometteuses par combinaison d'events, classées par un score rapide basé sur les meilleures cotes disponibles par site.
 
 ### Exemples
-Pour les multi-sites les sites de chaque pari est précisé via les indications :
-- SP (Site principal)
-- S1 (Site optionnel 1)
-- S2 (Site optionnel 2)
+Notation :
+- `M1 A • M2 B` : un pari combiné (issue A du match 1 et issue B du match 2) ; `M1 A` seul : un pari simple ; `M2 AB` : une issue qui en regroupe deux (ex. double chance 1X).
+- `Seq n - …` (séquentiel) : pari placé seulement si les sélections des n premiers matchs du combiné ont gagné ; sans préfixe, le pari est placé dès le départ.
+- Pour les multi-sites, le site de chaque pari est précisé : SP (site principal), S1 (site optionnel 1), S2 (site optionnel 2). En uni-site, tous les paris sont sur SP.
+
+Seul le symétrique existe en séquentiel (l'asym. léger et l'asymétrique sont propres au simultané) ; un seul match ne fait jamais de séquentiel (un simple est du simultané).
 
 #### Séquentiel • Uni • Sym
 ##### 1 event
 Séquentiel impossible pour 1 seul event
 
 ##### 2 events combinés
-Exemple 1 - 2 events (M1 3 issues; M2 3 issues)
+Exemple 1 - 2 events (M1 3 issues; M2 3 issues) : une issue jouée par match, couvertures réparties
 M1 A • M2 A
 M1 B
 M1 C
 Seq 1 - M2 B
 Seq 1 - M2 C
 
-Exemple 2 - 2 events (M1 3 issues; M2 3 issues)
+Exemple 2 - 2 events (M1 3 issues; M2 3 issues) : deux issues jouées sur M2, deux combinés qui rapportent la même chose
 M1 A • M2 A
 M1 A • M2 B
 M1 B
 M1 C
 Seq 1 - M2 C
 
-Exemple 3 - 2 events (M1 3 issues; M2 3 issues)
+Exemple 3 - 2 events (M1 3 issues; M2 3 issues) : deux issues jouées sur M1
 M1 A • M2 A
 M1 B • M2 A
 M1 C
@@ -388,109 +390,268 @@ M1 B
 Seq 1 - M2 B
 
 ##### 3 events combinés
-Exemple 1 - 2 events (M1 3 issues; M2 3 issues; M3 3 issues)
+Chaque match commence après le résultat du précédent ; la couverture du match 3 n'est placée que si les sélections des matchs 1 et 2 ont gagné.
+
+Exemple 1 - 3 events (M1 3 issues; M2 3 issues; M3 3 issues)
 M1 A • M2 A • M3 A
 M1 B
 M1 C
 Seq 1 - M2 B
 Seq 1 - M2 C
+Seq 2 - M3 B
+Seq 2 - M3 C
 
-Exemple 2 - 2 events (M1 3 issues; M2 3 issues)
-M1 A • M2 A
-M1 A • M2 B
+Exemple 2 - 3 events (M1 3 issues; M2 3 issues; M3 3 issues) : deux issues jouées sur M2
+M1 A • M2 A • M3 A
+M1 A • M2 B • M3 A
 M1 B
 M1 C
 Seq 1 - M2 C
+Seq 2 - M3 B
+Seq 2 - M3 C
 
-Exemple 3 - 2 events (M1 3 issues; M2 3 issues)
-M1 A • M2 A
-M1 B • M2 A
+Exemple 3 - 3 events (M1 3 issues; M2 3 issues; M3 3 issues) : deux issues jouées sur M1 et sur M3, quatre combinés
+M1 A • M2 A • M3 A
+M1 A • M2 A • M3 B
+M1 B • M2 A • M3 A
+M1 B • M2 A • M3 B
 M1 C
 Seq 1 - M2 B
 Seq 1 - M2 C
+Seq 2 - M3 C
 
-Exemple 4 - 2 events (M1 2 issues; M2 3 issues)
-M1 A • M2 A
-M1 A • M2 B
-M1 B
-Seq 1 - M2 C
-
-Exemple 5 - 2 events (M1 2 issues; M2 3 issues)
-M1 A • M2 A
+Exemple 4 - 3 events (M1 2 issues; M2 3 issues; M3 2 issues)
+M1 A • M2 A • M3 A
 M1 B
 Seq 1 - M2 B
 Seq 1 - M2 C
+Seq 2 - M3 B
 
-Exemple 6 - 2 events (M1 2 issues; M2 2 issues)
-M1 A • M2 A
+Exemple 5 - 3 events (M1 2 issues; M2 2 issues; M3 2 issues)
+M1 A • M2 A • M3 A
 M1 B
 Seq 1 - M2 B
+Seq 2 - M3 B
 
 #### Séquentiel • Uni • Asym. léger
-##### 1 event
-Séquentiel impossible pour 1 seul event
-
-##### 2 events combinés
-##### 3 events combinés
+Non produit : l'asym. léger est propre au simultané (le séquentiel repose sur un combiné principal dont chaque sélection est couverte à part).
 
 #### Séquentiel • Uni • Asym
-##### 1 event
-Séquentiel impossible pour 1 seul event
-
-##### 2 events combinés
-##### 3 events combinés
+Non produit : l'asymétrique est propre au simultané.
 
 #### Séquentiel • Multi • Sym
 ##### 1 event
 Séquentiel impossible pour 1 seul event
 
 ##### 2 events combinés
+Mêmes structures que Séquentiel • Uni • Sym, le combiné sur le site principal et les couvertures sur d'autres sites (Lay possibles sur un exchange). Chaque issue couverte va sur son meilleur site.
+
+Exemple 1 - 2 events (M1 3 issues; M2 3 issues)
+M1 A • M2 A (SP)
+M1 B (S1)
+M1 C (S2)
+Seq 1 - M2 B (S1)
+Seq 1 - M2 C (S1)
+
+Exemple 2 - 2 events (M1 2 issues; M2 3 issues) : deux issues jouées sur M2
+M1 A • M2 A (SP)
+M1 A • M2 B (SP)
+M1 B (S1, Lay de M1 A)
+Seq 1 - M2 C (S2)
+
 ##### 3 events combinés
+Exemple 1 - 3 events (M1 3 issues; M2 2 issues; M3 3 issues)
+M1 A • M2 A • M3 A (SP)
+M1 B (S1)
+M1 C (S2)
+Seq 1 - M2 B (S1)
+Seq 2 - M3 B (S2)
+Seq 2 - M3 C (S1)
 
 #### Séquentiel • Multi • Asym. léger
-##### 1 event
-Séquentiel impossible pour 1 seul event
-
-##### 2 events combinés
-##### 3 events combinés
+Non produit : l'asym. léger est propre au simultané.
 
 #### Séquentiel • Multi • Asym
-##### 1 event
-Séquentiel impossible pour 1 seul event
-
-##### 2 events combinés
-##### 3 events combinés
+Non produit : l'asymétrique est propre au simultané.
 
 #### Simultané • Uni • Sym
 ##### 1 event
+Exemple 1 - 1 event (M1 3 issues)
+M1 A
+M1 B
+M1 C
+
+Exemple 2 - 1 event (M1 2 issues, ex. M1 AB = double chance 1X)
+M1 AB
+M1 C
+
 ##### 2 events combinés
+Exemple 1 - 2 events (M1 3 issues; M2 3 issues) : produit de tous les ensembles de couverture
+M1 A • M2 A
+M1 A • M2 B
+M1 A • M2 C
+M1 B • M2 A
+M1 B • M2 B
+M1 B • M2 C
+M1 C • M2 A
+M1 C • M2 B
+M1 C • M2 C
+
+Exemple 2 - 2 events (M1 2 issues; M2 3 issues)
+M1 A • M2 A
+M1 A • M2 B
+M1 A • M2 C
+M1 B • M2 A
+M1 B • M2 B
+M1 B • M2 C
+
 ##### 3 events combinés
+Exemple 1 - 3 events (M1 2 issues; M2 2 issues; M3 2 issues)
+M1 A • M2 A • M3 A
+M1 A • M2 A • M3 B
+M1 A • M2 B • M3 A
+M1 A • M2 B • M3 B
+M1 B • M2 A • M3 A
+M1 B • M2 A • M3 B
+M1 B • M2 B • M3 A
+M1 B • M2 B • M3 B
 
 #### Simultané • Uni • Asym. léger
 ##### 1 event
+Impossible pour 1 seul event (il faut un combiné).
+
 ##### 2 events combinés
+Exemple 1 - 2 events (M1 3 issues; M2 3 issues), ancre M1, K = 1 : une issue de l'ancre combinée, les autres en simples
+M1 A • M2 A
+M1 A • M2 B
+M1 A • M2 C
+M1 B
+M1 C
+
+Exemple 2 - 2 events (M1 3 issues; M2 2 issues), ancre M1, K = 2
+M1 A • M2 A
+M1 A • M2 B
+M1 B • M2 A
+M1 B • M2 B
+M1 C
+
 ##### 3 events combinés
+Exemple 1 - 3 events (M1 2 issues; M2 3 issues; M3 2 issues), ancre M1, K = 1
+M1 A • M2 A • M3 A
+M1 A • M2 A • M3 B
+M1 A • M2 B • M3 A
+M1 A • M2 B • M3 B
+M1 A • M2 C • M3 A
+M1 A • M2 C • M3 B
+M1 B
 
 #### Simultané • Uni • Asym
 ##### 1 event
+Impossible pour 1 seul event (il faut un combiné).
+
 ##### 2 events combinés
+Chaque issue de l'ancre est jouée seule ou combinée avec son propre ensemble de couverture de l'autre match ; au moins deux issues combinées avec des ensembles différents.
+
+Exemple 1 - 2 events (M1 3 issues; M2 3 issues, ex. 1X2 et double chance), ancre M1
+M1 A • M2 A
+M1 A • M2 B
+M1 A • M2 C
+M1 B • M2 AB
+M1 B • M2 C
+M1 C
+
+Exemple 2 - 2 events (M1 3 issues; M2 3 issues), ancre M1, aucune issue seule
+M1 A • M2 A
+M1 A • M2 BC
+M1 B • M2 AB
+M1 B • M2 C
+M1 C • M2 A
+M1 C • M2 B
+M1 C • M2 C
+
 ##### 3 events combinés
+Exemple 1 - 3 events (M1 3 issues; M2 3 issues; M3 2 issues), ancre M1 : chaque issue combinée choisit un ensemble de couverture par autre match
+M1 A • M2 A • M3 A
+M1 A • M2 A • M3 B
+M1 A • M2 BC • M3 A
+M1 A • M2 BC • M3 B
+M1 B • M2 AB • M3 A
+M1 B • M2 AB • M3 B
+M1 B • M2 C • M3 A
+M1 B • M2 C • M3 B
+M1 C
 
 #### Simultané • Multi • Sym
+Mêmes structures que Simultané • Uni • Sym, chaque pari sur son meilleur site : au moins deux sites, et au moins un pari sur chaque site obligatoire.
+
 ##### 1 event
+Exemple 1 - 1 event (M1 3 issues)
+M1 A (SP)
+M1 B (S1)
+M1 C (S2, ou Lay de M1 C sur un exchange)
+
 ##### 2 events combinés
+Exemple 1 - 2 events (M1 2 issues; M2 2 issues)
+M1 A • M2 A (SP)
+M1 A • M2 B (SP)
+M1 B • M2 A (S1)
+M1 B • M2 B (S2)
+
 ##### 3 events combinés
+Exemple 1 - 3 events (M1 2 issues; M2 2 issues; M3 2 issues)
+M1 A • M2 A • M3 A (SP)
+M1 A • M2 A • M3 B (S1)
+M1 A • M2 B • M3 A (SP)
+M1 A • M2 B • M3 B (SP)
+M1 B • M2 A • M3 A (S1)
+M1 B • M2 A • M3 B (S2)
+M1 B • M2 B • M3 A (SP)
+M1 B • M2 B • M3 B (S1)
 
 #### Simultané • Multi • Asym. léger
 ##### 1 event
+Impossible pour 1 seul event (il faut un combiné).
+
 ##### 2 events combinés
+Exemple 1 - 2 events (M1 3 issues; M2 3 issues), ancre M1, K = 1 : les simples de l'ancre peuvent aller sur un exchange (Lay)
+M1 A • M2 A (SP)
+M1 A • M2 B (SP)
+M1 A • M2 C (S1)
+M1 B (S2, Lay)
+M1 C (S1)
+
 ##### 3 events combinés
+Exemple 1 - 3 events (M1 2 issues; M2 2 issues; M3 2 issues), ancre M1, K = 1
+M1 A • M2 A • M3 A (SP)
+M1 A • M2 A • M3 B (S1)
+M1 A • M2 B • M3 A (SP)
+M1 A • M2 B • M3 B (S1)
+M1 B (S2)
 
 #### Simultané • Multi • Asym
 ##### 1 event
-##### 2 events combinés
-##### 3 events combinés
+Impossible pour 1 seul event (il faut un combiné).
 
+##### 2 events combinés
+Exemple 1 - 2 events (M1 3 issues; M2 3 issues), ancre M1
+M1 A • M2 A (SP)
+M1 A • M2 B (SP)
+M1 A • M2 C (S1)
+M1 B • M2 AB (SP)
+M1 B • M2 C (S1)
+M1 C (S2)
+
+##### 3 events combinés
+Exemple 1 - 3 events (M1 3 issues; M2 3 issues; M3 2 issues), ancre M1
+M1 A • M2 A • M3 A (SP)
+M1 A • M2 A • M3 B (S1)
+M1 A • M2 BC • M3 A (SP)
+M1 A • M2 BC • M3 B (SP)
+M1 B • M2 AB • M3 A (S1)
+M1 B • M2 AB • M3 B (SP)
+M1 B • M2 C • M3 A (SP)
+M1 B • M2 C • M3 B (S2)
+M1 C (S2)
 
 ## Résultats
 L'affichage des résultats doit se faire dans un tableau dont chaque ligne contient un covering set. Il est possible d'ouvrir le détail d'une ligne pour voir les différents paris qui sont placés pour ce covering set.

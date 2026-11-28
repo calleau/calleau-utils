@@ -1,5 +1,7 @@
 # Architecture — Le Magotculteur
 
+Document technique, à jour en v7.15.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+
 ## Table des matières
 
 1. [Stack technique](#1-stack-technique)
@@ -15,123 +17,116 @@
 
 | Outil | Rôle |
 |---|---|
-| **Vite 6** | Bundler / serveur de développement. Gère le TypeScript, les imports ES, et le bundle Web Worker automatiquement via le suffixe `?worker`. |
+| **Vite 6** | Bundler / serveur de développement. Gère le TypeScript, les imports ES, et le bundle Web Worker via le suffixe `?worker`. |
 | **TypeScript 5** | Typage statique. `strict: false` pour une migration pragmatique. |
-| **Web Worker** | Déplace tous les calculs dans un thread séparé afin de ne jamais bloquer l'interface pendant une computation longue. |
-| **Vanilla JS/DOM** | Pas de framework UI — rendu HTML par template strings, handlers `onclick` attachés via `window.*`. |
+| **Web Workers** | Pool de workers (un par cœur, 8 au plus) : le calcul est réparti entre eux et ne bloque jamais l'interface. |
+| **Vanilla JS/DOM** | Pas de framework UI : rendu HTML par template strings, handlers `onclick` exposés via `window.*`. |
+| **lz-string** | Compression de l'état transmis par les liens vers couv-seq (`src/links.ts`). |
+| **Node.js + esbuild** | API HTTP (`api/`) : le même moteur, bundlé en un fichier, calcul réparti sur des `worker_threads`. Déployée par Docker (Coolify). |
 
-Tout le traitement se fait **côté client** : aucune donnée n'est envoyée à un serveur.
+L'interface calcule **côté client** : aucune donnée n'est envoyée à un serveur. L'API est un service séparé, interne au réseau Docker, appelé par Cotorico.
 
 ---
 
 ## 2. Structure des fichiers
 
 ```
-magotculteur/
+utilitaires/magotculteur/
 ├── index.html              # Point d'entrée HTML, handlers onclick en inline
 ├── magotculteur.css        # Styles de l'application
+├── informations.md         # Spécification fonctionnelle
+├── architecture.md         # Ce document
+├── etat-des-lieux-*.md     # Audit : bugs, fonctionnalités, calculs, dette (avec leur statut)
 │
 ├── src/                    # Sources TypeScript
-│   ├── types.ts            # Interfaces partagées entre engine, worker et app
-│   ├── engine.ts           # Fonctions de calcul pures (pas de DOM)
-│   ├── worker.ts           # Web Worker : orchestre les étapes de calcul
+│   ├── types.ts            # Interfaces partagées (EngineOpts, CoveringSetResult, messages worker…)
+│   ├── engine.ts           # Moteur de calcul pur (pas de DOM), point d'entrée compute()
+│   ├── worker.ts           # Web Worker : appelle compute() sur sa part (shard)
 │   ├── links.ts            # Libellés d'issues + liens calc-couverture / couv-seq (sans DOM, partagé avec l'API)
-│   └── app.ts              # État, rendu, gestion du Worker, exposition window.*
+│   └── app.ts              # État, rendu, pool de workers, préférences, exposition window.*
 │
-├── api/                    # API HTTP interne (Cotorico) : même moteur, cf. api/README.md
+├── api/                    # API HTTP interne (Cotorico), cf. api/README.md
 │   ├── server.mjs          # GET /health, POST /compute (worker_threads par part de calcul)
 │   ├── build.mjs           # Bundle esbuild → api/dist/server.mjs (`npm run build:api`)
 │   └── Dockerfile          # Image de l'app Coolify `magotculteur-api`
 │
-├── vite.config.ts          # Config Vite (root, outDir, worker format ES)
-├── tsconfig.json           # Config TypeScript
-├── package.json            # Dépendances et scripts npm
+├── public/
+│   ├── versions.js         # CURRENT_VERSION (pied de page, API) + versions archivées
+│   └── v3.3.4/             # Ancienne version figée, accessible depuis le pied de page
 │
-└── dist/                   # Build de production (généré par `npm run build`)
-    ├── index.html
-    └── assets/
-        ├── index-*.js      # Bundle principal (app + engine)
-        ├── worker-*.js     # Bundle du Web Worker (séparé)
-        └── index-*.css
+├── vite.config.ts          # Config Vite (worker ES ; en dev, sert les fichiers du dépôt parent)
+├── tsconfig.json
+├── package.json            # Scripts : dev, build, preview, build:api, start:api
+│
+└── dist/                   # Build de production (`npm run build`)
 ```
 
-Le fichier `../assets/coverage-rules.json` (à la racine du dépôt) est chargé au démarrage via `fetch`. Il n'est pas bundlé.
+Fichiers partagés à la racine du dépôt (`calleau-utils/assets/`), chargés au démarrage par `fetch` (non bundlés) :
+
+| Fichier | Contenu |
+|---|---|
+| `coverage-rules.json` | Règles de couverture, **générées** depuis `coverage-rules-src/` (cf. 4.2). |
+| `sites-informations.json` | Informations par site (taux de conversion freebet, freebet fractionnable, bonus de bienvenue…), utilisées pour l'affichage et les liens. |
+| `sport-durations.json` | Durées des matchs par sport pour le séquentiel (personnalisables dans l'interface). |
 
 ---
 
 ## 3. Architecture des modules
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                    index.html                        │
-│  onclick="tryRender()" → window.tryRender            │
-└────────────────────┬────────────────────────────────┘
-                     │ importe
-                     ▼
-┌─────────────────────────────────────────────────────┐
-│                    src/app.ts                        │
-│  • État global (_data, _method, _betType, …)         │
-│  • Fonctions UI (setBetType, setLegs, …)             │
-│  • Rendu HTML (buildTableRow, renderPage, …)         │
-│  • Expose window.* pour les handlers HTML            │
-│  • Gère le cycle de vie du Worker                    │
-└──────────┬──────────────────────────────────────────┘
-           │ new EngineWorker() via import ?worker
-           │ postMessage / onmessage
-           ▼
-┌─────────────────────────────────────────────────────┐
-│                   src/worker.ts                      │
-│  (thread séparé)                                     │
-│  • Reçoit { type:'compute', payload }                │
-│  • Poste { type:'progress', label, pct }             │
-│  • Poste { type:'result', allResults }               │
-└──────────┬──────────────────────────────────────────┘
-           │ importe
-           ▼
-┌─────────────────────────────────────────────────────┐
-│                   src/engine.ts                      │
-│  Fonctions pures — aucune dépendance DOM             │
-│  • computeSeq(data, fbSite, amount, nLegs, betType,  │
-│               opts)                                  │
-│  • computeToutFB(data, amount, nMatches, betType,    │
-│                  opts)                               │
-│  • computeMultiSite(data, amount, nMatches, betType, │
-│                     opts)                            │
-│  Toutes reçoivent opts: EngineOpts (= les globales   │
-│  déplacées hors du moteur)                           │
-└─────────────────────────────────────────────────────┘
-           │ importe
-           ▼
-┌─────────────────────────────────────────────────────┐
-│                   src/types.ts                       │
-│  Interfaces partagées :                              │
-│  CoverageRule, EngineOpts, Cover, Leg, SeqResult,    │
-│  ToutFBResult, WorkerInMessage, WorkerOutMessage, …  │
-└─────────────────────────────────────────────────────┘
+index.html ── onclick="tryRender()" ──► window.tryRender
+                                              │
+                                              ▼
+                                   src/app.ts (thread principal)
+                                   • état, paramètres, préférences (localStorage)
+                                   • buildEngineOpts() → EngineOpts
+                                   • pool de N workers (N = cœurs, 8 au plus), shard { index, count }
+                                   • agrège, trie, affiche (tableau paginé, filtres, détail)
+                                              │ postMessage({ type: 'compute', payload })
+                   ┌──────────────────────────┼──────────────────────────┐
+                   ▼                          ▼                          ▼
+            src/worker.ts              src/worker.ts       …      src/worker.ts
+                   └────────── compute(data, opts, onProgress, shard) ───┘
+                                              │
+                                              ▼
+                                   src/engine.ts (fonctions pures)
+                                   • getTopEvents / computeSimult
+                                   • prepareSeq / computeSeq
+                                              │
+                                              ▼
+                                   src/types.ts (interfaces partagées)
+
+api/server.mjs (Node) ── worker_threads × WORKERS ── compute() ── links.ts (liens des résultats)
 ```
 
-### EngineOpts — remplacement des globales du moteur
+### EngineOpts
 
-Toutes les variables qui influencent le calcul sont regroupées dans un objet `EngineOpts` passé en paramètre aux fonctions du moteur. Cela les rend pures et testables indépendamment.
+Tout ce qui influence le calcul passe par `EngineOpts` (`src/types.ts`), construit par `buildEngineOpts()` dans l'interface ou reçu tel quel par l'API. Le moteur est ainsi pur et rejouable : un fichier de debug (bouton « bug ») contient les cotes et les `engineOpts`, et redonne les mêmes résultats.
 
-```typescript
-interface EngineOpts {
-  coverageRules: CoverageRule[];   // règles de couverture chargées depuis JSON
-  filterMinOdds: number;           // cote minimale globale
-  minOddsPerSelection: number;     // cote minimale par sélection (combinés)
-  asymCov: boolean;                // activer les couvertures asymétriques
-  freebetBySite: Record<string, number>; // montants freebets par site
-  cashObjective: 'miser' | 'gagner' | 'perdre';
-}
-```
+| Champ | Rôle |
+|---|---|
+| `coverageRules` | Règles de couverture (`coverage-rules.json`). |
+| `betType` | `'fb'` (freebet) ou `'cash'`. |
+| `sites` | Par site : `freebetAmount`, `freebetPriority` (1 = tout utiliser, 2 = pour compléter, 3 = ne pas utiliser), `missions` (importance, mode et montant, objectif, cote min., cote min. par sélection, sélections min.). |
+| `allowedNLegs` | Nombres de sélections par pari, ex. `[1, 2, 3]`. |
+| `amountMode`, `amount` | Contrainte de montant du mode simple : `mise_totale`, `mise_min_par_pari`, `profit_net_min`, `profit_brut`. |
+| `amountConstraints?` | Cash, mode avancé : une contrainte par mission de référence (`{ mode, amount, site? }`), toutes respectées, la plus exigeante fixe les mises. |
+| `cashObjective` | Cash : `'miser'`, `'gagner'` ou `'perdre'`. |
+| `coteMin`, `coteMinParSelection` | Filtres des paris placés sur les sites obligatoires (cote brute ; jamais sur un Lay). |
+| `coteMax?` | Cote maximale, même périmètre (API uniquement). |
+| `seqTiming?` | Durées des matchs pour enchaîner les sélections du séquentiel ; absent : 90 min entre coups d'envoi. |
+| `allowSeq`, `allowSimult`, `allowUni`, `allowMulti`, `allowSym`, `allowAsymLight`, `allowAsym` | Méthodes cochées. |
+| `boostPct?`, `boostSite?` | Boost de cote (Cash) : seuls des résultats avec une issue boostée sur ce site sont produits. |
 
 ### Protocole Worker
 
 ```
-app.ts  ──► { type: 'compute', payload: WorkerComputePayload }  ──► worker.ts
-app.ts  ◄── { type: 'progress', label: string, pct: number }   ◄── worker.ts
-app.ts  ◄── { type: 'result',   allResults: AllResults }        ◄── worker.ts
+app.ts  ──► { type: 'compute', payload: { data, opts, shard: { index, count } } }   ──► worker.ts
+app.ts  ◄── { type: 'progress', label, detail, pct, done, total }                   ◄── worker.ts
+app.ts  ◄── { type: 'result', results: CoveringSetResult[] }                        ◄── worker.ts
 ```
+
+Chaque worker ne traite que les combinaisons dont le numéro vérifie `numéro % count === index` (simultané puis séquentiel). Il annonce dès le départ le nombre de combinaisons de sa part : l'interface additionne les workers pour une seule barre de progression. Les calculs préparatoires (matchs retenus, sélections du séquentiel) sont refaits par chaque worker.
 
 Annulation : `worker.terminate()`, sans message (le calcul est synchrone, le worker ne lirait un message d'annulation qu'une fois fini). Erreur d'un worker : tous les workers sont arrêtés et un message s'affiche sous le bouton Calculer.
 
@@ -147,6 +142,7 @@ L'utilisateur colle un JSON représentant les cotes disponibles. Structure atten
 {
   "<eventKey>": {
     "dateTime": "2025-06-14T15:00:00Z",
+    "sport": "Foot",
     "opponents": { "1": "PSG", "2": "OM" },
     "competition": "Ligue 1",
     "markets": {
@@ -165,7 +161,7 @@ L'utilisateur colle un JSON représentant les cotes disponibles. Structure atten
 }
 ```
 
-Pour les exchanges (Betfair/Smarkets), les cotes peuvent être des objets `{ Back: { odds, odds_net }, Lay: { odds, odds_net } }`.
+Pour les exchanges (Betfair, PIWIx…), les cotes sont des objets `{ Back: { odds, odds_net }, Lay: { odds, odds_net } }` : `odds` est la cote brute (affichée, utilisée par les filtres), `odds_net` la cote commission déduite (utilisée par les calculs). Les données sont utilisées telles quelles : le moteur ne trie pas les matchs (déjà commencés, cotes anciennes…).
 
 **Sources des données** (`src/app.ts`) :
 
@@ -211,8 +207,8 @@ Les marchés et issues supportent les **regex** (`"/^Total \\w+$/"`) et les **te
 Développement d'un côté : Back de ses paris + Lay des paris de son complément (complément déclaré et, pour une règle à 2 issues, l'autre côté). Ex. `{ "sides": ["1", "X2"] }` → A = Back 1X2 1, Back AH 1 (−0,5), Lay DC X2, Lay AH 2 (+0,5), Lay EH 2 (0:1). Le script refuse une issue inconnue, un complément non réciproque, une règle à 2 issues dont les côtés ne sont pas complémentaires ou un côté sans aucun pari.
 
 Côté moteur (`getCoverSets`) :
-- les alternatives d'un même côté sont des façons équivalentes de jouer la même issue ; celles battues partout (une autre alternative du même type, cotée sur chacun de leurs sites à une cote ≥) sont écartées. Sans perte, et cela évite l'explosion du produit cartésien (HT/FT : 2 marchés × 9 issues = 512 cover sets sinon) ;
-- les cover sets de plus de 4 issues (`MAX_SIDES_IN_COMBO`) ne servent qu'en simple match, pas en combiné.
+- les alternatives d'un même côté sont des façons équivalentes de jouer la même issue ; celles battues partout (une autre alternative du même type, cotée sur chacun de leurs sites à une cote ≥) sont écartées (`pruneDominatedAlts`). Sans perte, et cela évite l'explosion du produit cartésien (HT/FT : 2 marchés × 9 issues = 512 cover sets sinon) ;
+- les cover sets de plus de 4 issues (`MAX_SIDES_IN_COMBO`) ne servent qu'en simple match, pas en combiné (`getComboCoverSets`).
 
 **Mi-temps / fin de match** : marchés `HT/FT` et `Combi_HT/FT` (myCombi Betclic), issues `1/1` … `2/2` (mi-temps / fin de match), équivalents issue par issue. Partition à 9 issues, et chaque issue contre son Lay.
 
@@ -220,14 +216,59 @@ Côté moteur (`getCoverSets`) :
 
 **Écart de buts** (handicap européen, format Betxtractor) : issues `1 (a:b)`, `X (a:b)`, `2 (a:b)` où `a:b` = buts d'avance donnés au domicile / à l'extérieur. Avec g = buts dom. − buts ext. et t = b − a : `1` ⇔ g > t, `X` ⇔ g = t, `2` ⇔ g < t. Chaque ligne forme une partition à 3 issues (règle générique par regex). Équivalences : `2 (0:1)` = X2, `1 (1:0)` = 1X. Partitions à 4 issues : `1 (0:1)` / `X (0:1)` / `X` / `2` et `1` / `X` / `X (1:0)` / `2 (1:0)`.
 
-### 4.3 Les trois méthodes de calcul
+### 4.3 Pipeline de `compute()`
 
-#### Méthode 1 — Séquentiel (`computeSeq`)
+```
+compute(data, opts, onProgress, shard)
+  ├─ getTopEvents()        30 matchs pour les combinés simultanés (cf. 4.4)
+  ├─ prepareSeq()          sélections et chaînes du séquentiel (cf. 4.5)
+  ├─ total des combinaisons → une seule barre de progression
+  ├─ computeSimult()       simples (tous les matchs) et combinés simultanés
+  ├─ computeSeq()          combinés séquentiels
+  └─ résultats triés par profit (concat et non push(...) : plus de 100 000 résultats possibles)
+```
 
-Le freebet est joué sur un combiné de N sélections Back (même site, jamais un exchange : v7.14.0). Chaque sélection est couverte individuellement par un Lay ou un Back adverse sur un autre site, **dans l'ordre** des matchs.
+Chaque résultat (`CoveringSetResult`) décrit un covering set : méthode (`timing` seq / simult, `placement` uni / multi, `symmetry` sym / asym-light / asym), paris (`bets` : sélections, site, cote, mise, freebet ou cash, principal ou couverture, étape du séquentiel, liability d'un Lay), profit (signé), taux, cash engagé, missions satisfaites et, avec un boost, le profit sans boost.
 
-- **2 à 5 sélections** (v7.8.0) : le Back est un combiné ; chaque couverture intervient au moment de son match. Pas de séquentiel pour 1 sélection (un simple est du simultané).
-- **Sélections** (`SeqLeg`, v7.9.0) : une ou deux issues jouées (cote équivalente b = 1/Σ 1/b), les autres issues de la règle couvertes chacune sur son meilleur site (cote effective équivalente E = 1/Σ 1/e, k = E/(E−1)). Règles à 2 issues : `findCoversForOutcome` ; à 3 issues ou plus : ensembles de `getCoverSets`. Plusieurs combinés si des issues jouées sont multiples (tous rapportent X ; freebet : X = S / Σ 1/(B_c − 1)). Les formules ci-dessous s'appliquent avec b, B et k équivalents.
+Règles transverses :
+- **Sites obligatoires** (`getObligatorySites`) : en Freebet, les sites en priorité 1 ; en Cash, les sites à mission obligatoire. En Freebet, un site à mission obligatoire sans priorité 1 reçoit au moins un pari cash (`getRequiredSites`).
+- **Missions** (`checkAllMissions`) : seuls les paris cash comptent, jamais un Lay ; nombre de sélections, cote min., cote min. par sélection et montant (`mise_min`, `profit_net_min`, `profit_brut`). Un résultat qui ne remplit pas toutes les missions obligatoires est écarté ; en Freebet, chaque freebet en priorité 1 doit être joué à 98 % au moins.
+- **Exchanges** : pas de combiné sur un exchange (ni simultané, ni séquentiel). Un Lay ne sert qu'à couvrir : il n'est soumis à aucune cote min. / max. et ne compte pour aucune mission.
+- **Cotes** : la cote brute pour tous les filtres de cote, la cote nette (commission déduite) pour les calculs. Cote d'un combiné arrondie au centime (`roundCombo`), comme sur un ticket.
+
+### 4.4 Simultané (`computeSimult`)
+
+Tous les paris d'un covering set sont placés en même temps.
+
+**Matchs parcourus** : tous pour les simples ; pour les combinés, les 30 retenus par `getTopEvents` (v7.15.0). Chaque match reçoit deux notes, sur ses covering sets combinables et sans exchange : **uni-site** (toutes les issues sur un même site obligatoire) et **multi-sites** (chaque issue sur un site obligatoire ou sur le meilleur autre site, au moins une sur un site obligatoire ; en freebet : freebet sur les sites obligatoires, cash ailleurs, taux = (1 − Σ 1/o cash) / Σ 1/(o − 1) freebet). Les 30 matchs sont pris alternativement dans les deux classements, chacun seulement si son placement est coché. Sans site obligatoire, tous les sites sont notés.
+
+**Covering sets** : `forEachCombo` parcourt les combinaisons de N matchs ; les méthodes cochées construisent les paris à partir des covering sets de chaque match :
+
+| Méthode | Construction |
+|---|---|
+| **Symétrique** (`sym`) | Produit cartésien des covering sets des N matchs (`forEachCoverSetCombo`, `generateCoveringBets`) : 3 × 3 = 9 combinés pour deux 1X2. |
+| **Asym. léger** (`asym-light`, `getAsymLightSplits`) | Un match ancre : K de ses issues combinées avec le produit symétrique des autres matchs, les autres issues de l'ancre en simples. Score rapide (`scoreLegsArray`), les 20 meilleurs découpages calculés. |
+| **Asymétrique** (`asym`, `getAsymStructures`, v7.11.0) | Un match ancre : chaque issue seule ou combinée avec son propre ensemble de couverture des autres matchs, au moins deux issues combinées avec des ensembles différents (sinon c'est un asym. léger ou un symétrique). Pour chaque autre match, ses meilleurs ensembles (4 à 2 matchs, 2 au-delà) ; pour chaque issue, ses 3 meilleures combinaisons et le simple ; les 20 structures au meilleur score sont calculées. |
+
+**Placement** (`trySimult`) : les répartitions des paris d'un covering set entre les sites.
+- **Uni-site** : tous les paris sur le site obligatoire (s'il y en a un), ou sur chaque site s'il n'y en a pas ; rien avec deux sites obligatoires ou plus.
+- **Multi-sites** : chaque pari sur son meilleur site, puis toutes les répartitions « site obligatoire / meilleur autre site » par pari (2^n, n ≤ 8) ; au moins deux sites et un pari sur chaque site obligatoire. Une cote max. dépassée sur un site obligatoire y laisse le pari à un autre site.
+- **Freebet, plusieurs sites en priorité 1** (`makeMultiP1Result`) : un programme linéaire (`solveLP`, simplexe en deux phases) choisit lui-même les sites, chaque freebet étant joué en entier.
+- **Boost** (`trySimultWithBoost`) : chaque pari pouvant aller sur le site du boost est essayé comme pari boosté (cote 1 + (cote − 1) × (1 + boost %)) ; seuls les résultats boostés sont gardés.
+
+**Mises** (`makeSimultResult`) :
+- **Freebet** : freebet sur les paris des sites obligatoires, cash ailleurs. Avec α = Σ 1/o (paris cash) et β = Σ 1/(o − 1) (paris freebet) : retour T = freebet / β, mise freebet T/(o − 1), mise cash T/o, profit = T × (1 − α). **Priorité 2** : une couverture passe en freebet sur un site en priorité 2 si le taux de conversion global (profit / freebets utilisés, priorité 2 comprise) s'améliore.
+- **Cash** : taux = 1 / Σ 1/o. Un pari est principal s'il est sur un site obligatoire et remplit une mission obligatoire (hors montant), couverture sinon. `miser` : dutching, même résultat partout ; `gagner` : les couvertures remboursent le total misé (résultat nul), la perte est sur les principaux ; `perdre` : l'inverse. Les contraintes de montant fixent l'échelle, la plus exigeante l'emporte (`mise_min_par_pari` : la plus petite mise concernée atteint le montant ; `profit_net_min` : le plus petit gain net ; `profit_brut` : le plus petit retour ; `mise_totale` : le total).
+
+### 4.5 Séquentiel (`computeSeq`)
+
+Le combiné de N sélections Back (2 à 5) est placé sur un site (jamais un exchange) ; chaque sélection est couverte à part, **dans l'ordre** des matchs : la couverture d'un match n'est placée que si les sélections précédentes ont gagné. Pas de séquentiel pour 1 sélection (un simple est du simultané). Seule la méthode symétrique existe en séquentiel.
+
+**Sites du combiné** (`prepareSeq`) : les sites obligatoires ; sans site obligatoire, les sites en freebet (Freebet) ou tous les sites (Cash).
+
+**Sélections** (`SeqLeg`, `collectSeqLegs`) : une ou deux issues jouées (`MAX_SEQ_PRINCIPAL_ISSUES`, cote équivalente b = 1/Σ 1/b, supérieure à 1), les autres issues de la règle couvertes chacune sur son meilleur site (cote effective équivalente E = 1/Σ 1/e, k = E/(E−1)). Règles à 2 issues : `findCoversForOutcome` ; à 3 issues ou plus : ensembles de `getCoverSets`. Plusieurs combinés si des issues jouées sont multiples (produit cartésien ; tous rapportent X ; freebet : X = S / Σ 1/(B_c − 1)). Couverture sur le site du combiné seulement si l'uni-site est coché, sur un autre site seulement si le multi-sites l'est ; le résultat est uni-site si tous ses paris sont sur un même site, multi-sites sinon. Par site, les 50 meilleures sélections (`seqPool`, `TOP_SEQ`), après les filtres de cote min. par sélection et de cote max.
+
+**Chaînes** (`forEachSeqChain`) : matchs distincts, chacun commençant une fois le résultat du précédent connu : coup d'envoi du précédent + durée jusqu'à son résultat (`seqResultDelayMs` : sport du match, 1re mi-temps si ses marchés joués le sont, `sport-durations.json` ou durées personnalisées) + marge. Sans `seqTiming` : 90 min entre coups d'envoi. Les matchs sans date sont écartés.
 
 **Formule freebet (profit égal sur chaque issue) :**
 ```
@@ -235,41 +276,18 @@ profit = amount × (B - 1) / K
 où B = cote combinée Back, K = ∏ k_i, k_i = facteur de couverture du leg i
 ```
 
-Pour un Lay : `k = (lGross - c) / (1 - c)` (avec `c` = commission de l'exchange)  
+Pour un Lay : `k = (lGross - c) / (1 - c)` (avec `c` = commission de l'exchange)
 Pour un Back adverse : `k = odds / (odds - 1)`
 
-**Mode Cash :** variantes `miser` (retour égal), `gagner` (couvrir la perte), `perdre` (couvrir le gain). Les résultats suivent le **déroulement réel** (v7.12.0) : la couverture i n'est placée que si les sélections précédentes ont gagné ; si elle gagne, les couvertures suivantes ne sont jamais placées.
+**Mode Cash :** variantes `miser` (retour égal), `gagner` (couvrir la perte), `perdre` (couvrir le gain). Les résultats suivent le **déroulement réel** (v7.12.0) : la couverture i n'est placée que si les sélections précédentes ont gagné ; si elle gagne, les couvertures suivantes ne sont jamais placées. Les contraintes de montant s'appliquent au combiné et aux couvertures placées sur son site (`seqUnitsScale`).
 
+- `miser` : couvertures composées par k, même profit partout (T = S × B / K).
 - `gagner` : chaque couverture rembourse tout ce qui a été misé avant elle, `C_i = (S + Σ_{j<i} C_j) / (E_i − 1)`. Toute couverture gagnante donne 0 € ; le profit affiché (négatif) est celui du combiné gagnant, `S × (B − 1) − Σ C`.
 - `perdre` : `C_i = S × Π_{j<i} b_j × (b_i − 1)`, le combiné gagnant donne 0 €. Le profit affiché est la pire couverture gagnante, `C_i × (E_i − 1) − S − Σ_{j<i} C_j` (sans les couvertures suivantes, jamais placées).
 
-#### Méthode 2 — Couverture complète (`computeToutFB`)
+**Boost** (Cash) : le combiné est le pari boosté s'il est seul et placé sur le site du boost ; les couvertures sont dimensionnées sur la cote boostée.
 
-Tous les paris sont placés sur le **même bookmaker**, un par issue. Le profit est identique quelle que soit l'issue.
-
-**Formule :**
-```
-rate = 1 / Σ(1 / (odds_i - 1))   (freebet — profit égal)
-rate = 1 / Σ(1 / odds_i)          (cash — retour égal)
-```
-
-**Covering sets** : les issues possibles sont déduites des règles de couverture.  
-- `getCoverSets` — issues d'une seule règle (ex : 1X2 → 1/X/2).
-- `getCoverSetsExtended` — ajoute les **produits croisés** de règles indépendantes (ex : DC × BTTS → 4 issues combinées), permettant des paris multi-sélections sur le même match.
-
-**Multi-matchs** : pour N matchs, le calcul parcourt toutes les combinaisons de N événements (top-30 par score), puis le produit cartésien des covering sets de chaque match.
-
-**Choix des 30 matchs** (`getTopEvents`, v7.15.0) : chaque match reçoit deux notes, sur ses covering sets combinables et sans exchange : **uni-site** (toutes les issues sur un même site obligatoire) et **multi-sites** (chaque issue sur un site obligatoire ou sur le meilleur autre site, au moins une sur un site obligatoire ; en freebet : freebet sur les sites obligatoires, cash ailleurs, taux = (1 − Σ 1/o cash) / Σ 1/(o − 1) freebet). Les 30 matchs sont pris alternativement dans les deux classements, chacun seulement si son placement est coché. Sans site obligatoire, tous les sites sont notés.
-
-**Couvertures asymétriques** (option activable, v7.11.0, `getAsymStructures`) : chaque issue du match ancre est jouée seule ou combinée avec son propre ensemble de couverture des autres matchs (au moins deux issues combinées avec des ensembles différents). L'ancien « asymétrique » (une issue seule, les autres combinées avec le même ensemble) était un cas de l'asym. léger et a été supprimé.
-
-#### Méthode 4 — Couverture multi-sites (`computeMultiSite`)
-
-Identique à la méthode 2 en structure, mais chaque pari peut être placé sur un **site différent** (la meilleure cote disponible tous sites confondus). Nécessite au minimum 2 sites différents sur l'ensemble des paris.
-
-Si des montants freebets par site sont renseignés, seuls les sites avec un freebet actif (`> 0`) sont considérés pour la sélection des cotes.
-
-### 4.4 Dédoublonnage : toutes les variantes sont gardées
+### 4.6 Dédoublonnage : toutes les variantes sont gardées
 
 Choix assumé (v7.11.0, F17) : le moteur renvoie **toutes les variantes** d'une même combinaison de matchs (autres issues, méthodes, placements, sites), une ligne chacune. Seuls les doublons exacts sont fusionnés :
 
@@ -279,56 +297,58 @@ Choix assumé (v7.11.0, F17) : le moteur renvoie **toutes les variantes** d'une 
 
 Volume : plusieurs dizaines de milliers de résultats sont courants (environ 176 000 pour 94 matchs, combinés de 1 à 3, toutes méthodes). L'interface les trie et les affiche par pages de 50 (« Afficher plus »), avec un filtre par colonne (dont la méthode) ; l'API ne renvoie que les `limit` meilleurs. Cotorico filtre ensuite ces variantes (ex. un seul pari sur le bookmaker) : ne garder qu'un résultat par combinaison de matchs lui en ferait perdre.
 
-### 4.5 Pas de cache des résultats
+### 4.7 Pas de cache des résultats
 
 Chaque calcul repart de zéro (pool de workers, cf. protocole Worker). Les résultats affichés sont effacés dès qu'un paramètre change (`resetResults`) : il faut relancer « Calculer ».
 
-### 4.6 Affichage et filtres
+### 4.8 Affichage et filtres
 
-Les résultats sont affichés dans un tableau virtuel paginé (50 par 50). Chaque colonne dispose d'un filtre inline (numérique ou par ensemble de valeurs). Un mode "Tout" agrège tous les résultats de toutes les méthodes et permet une recherche textuelle par nom de match.
+- **Tableau** : 50 résultats par page (« Afficher plus »), une ligne par covering set (méthode, matchs, dates, marchés, paris, cash engagé, cotes, résultat, taux) ; le détail d'une ligne liste les paris (site, cote, mise, gain, missions) et les liens vers calc-couverture / couv-seq (`links.ts`).
+- **Tri** (`compareResults`) : colonnes Résultat, Date et Taux. Par défaut : taux décroissant en Freebet, profit décroissant en Cash (la mission au moindre coût).
+- **Filtres** : un filtre par colonne (numérique, dates ou ensemble de valeurs, dont la méthode), et une recherche par nom de match.
+- **Notes** sous le bouton Calculer : paramètres du mode avancé, matchs sans date écartés du séquentiel ; erreurs de montant ou de calcul.
+- **Debug** : le bouton « bug » télécharge l'état (cotes, `engineOpts`, règles, résultats), rejouable dans l'API ou par script.
 
 ---
 
 ## 5. Flux de données complet
 
 ```
-Utilisateur colle JSON
+Cotes collées / reçues (Betxtractor, Betxtractor-3000)
         │
         ▼
    onJsonChange()
-   → parse JSON → _data
-   → collectSites() → populate <select>
+   → JSON.parse → unwrapBetx3000() → _data
+   → collectSites() → sélecteur de site, sites du mode avancé
         │
         ▼
-   Utilisateur clique "Calculer"
+   Utilisateur clique « Calculer »
         │
         ▼
    tryRender() [app.ts]
-   → lit les paramètres UI
-   → construit EngineOpts
-   → crée un nouveau Worker
-   → postMessage({ type:'compute', payload })
+   → contrôle des montants, notes (mode avancé, matchs sans date)
+   → buildEngineOpts()
+   → N workers, postMessage({ type: 'compute', payload: { data, opts, shard } })
         │
-        │   (thread Worker séparé)
+        │   (N threads Worker)
         ▼
-   worker.ts reçoit 'compute'
-   → boucle sur les étapes de calcul
-   → pour chaque étape : postMessage('progress')
-   → computeSeq / computeToutFB / computeMultiSite
-   → postMessage({ type:'result', allResults })
+   worker.ts → compute(data, opts, onProgress, shard)
+   → postMessage('progress') au fil du calcul
+   → postMessage({ type: 'result', results })
         │
         │   (retour thread principal)
         ▼
-   app.ts reçoit 'result'
-   → _allResults = allResults
-   → showCurrentResults()
-   → renderResults() → renderPage()
-   → buildTableRow() × N → innerHTML
+   app.ts : les N parts reçues
+   → _results = concaténation triée par profit
+   → renderResults() → renderPage() (filtres, recherche, tri, 50 lignes)
+   → buildTableRow() × 50 → innerHTML
         │
         ▼
    Utilisateur clique sur une ligne
    → toggleDetail() → buildDetailContent()
 ```
+
+API : `POST /compute` → `runShards()` (WORKERS `worker_threads`, chacun `compute()` sur sa part) → concaténation triée par profit → `minProfit`, `limit` → liens (`resultLinks`).
 
 ---
 
@@ -336,66 +356,53 @@ Utilisateur colle JSON
 
 ### Prérequis
 
-- **Node.js** ≥ 18  
+- **Node.js** ≥ 18
 - **npm** ≥ 9
 
 ### Installation (une seule fois)
 
 ```bash
-cd magotculteur/
+cd utilitaires/magotculteur/
 npm install
 ```
 
 ### Serveur de développement
 
 ```bash
-cd magotculteur/
+cd utilitaires/magotculteur/
 npm run dev
 ```
-http://localhost:5173
 
-Vite démarre sur **http://localhost:5173** par défaut. Le hot-reload est actif : toute modification d'un fichier `src/*.ts` est reflétée immédiatement sans rechargement complet de la page.
+Vite démarre sur **http://localhost:5173**. Le hot-reload est actif : toute modification d'un fichier `src/*.ts` est reflétée immédiatement. En dev, Vite sert aussi les fichiers du dépôt parent (`theme.css`, `assets/*.json`…).
 
-> **Important** : il faut impérativement passer par le serveur Vite (ou tout autre serveur HTTP local). Ouvrir `index.html` directement depuis le système de fichiers (`file://`) empêche le `fetch('../assets/coverage-rules.json')` de fonctionner, ce qui bloque le démarrage de l'application.
+> **Important** : il faut passer par le serveur Vite (ou tout autre serveur HTTP local). Ouvrir `index.html` directement depuis le système de fichiers (`file://`) empêche le `fetch('../../assets/coverage-rules.json')` de fonctionner, ce qui bloque le démarrage de l'application.
 
 ### Build de production
 
 ```bash
-cd magotculteur/
+cd utilitaires/magotculteur/
 npm run build
+npm run preview   # → http://localhost:4173
 ```
 
-Les fichiers sont générés dans `dist/`. Pour les tester :
+Sur le site, `scripts/build-site.sh` (racine du dépôt) lance ce build et copie `dist/` à la place de `utilitaires/magotculteur/` : les chemins relatifs (`../../assets/…`, thème) y retrouvent les fichiers du dépôt.
+
+### API
 
 ```bash
-npm run preview
-# → http://localhost:4173
+cd utilitaires/magotculteur/
+npm run build:api   # → api/dist/server.mjs
+npm run start:api   # → http://localhost:8080 (GET /health, POST /compute)
 ```
 
-### Autres commandes utiles
+Variables d'environnement, Docker et déploiement : `api/README.md`.
+
+### Commandes
 
 | Commande | Description |
 |---|---|
 | `npm run dev` | Serveur de développement avec HMR |
 | `npm run build` | Build de production dans `dist/` |
 | `npm run preview` | Serveur statique sur le dossier `dist/` |
-
-### Tester depuis la racine du dépôt
-
-Si vous préférez servir l'ensemble du dépôt (pour accéder à `../theme.css`, `../theme-toggle.js`, etc.) :
-
-```bash
-# Depuis la racine calleau-utils/
-npx serve .
-# → http://localhost:3000/magotculteur/
-```
-
-Ou avec Python :
-
-```bash
-# Depuis la racine calleau-utils/
-python -m http.server 8080
-# → http://localhost:8080/magotculteur/
-```
-
-> Dans ce cas, les imports TypeScript ne sont pas compilés — utiliser `npm run build` d'abord pour obtenir le `dist/`, puis servir depuis `magotculteur/dist/`.
+| `npm run build:api` | Bundle de l'API (esbuild) |
+| `npm run start:api` | Lance l'API bundlée |
