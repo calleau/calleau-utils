@@ -166,7 +166,7 @@ function calcCouvAnchor(r: CoveringSetResult, amountMode: AmountMode): { fixedId
   if (amountMode === 'mise_min_par_pari') {
     const boosted = r.bets.findIndex(b => b.boosted);
     if (boosted >= 0) return { fixedIdx: boosted, fixedTotal: null };
-    const principals = r.bets.map((b, i) => i).filter(i => r.bets[i].role === 'principal');
+    const principals = r.bets.map((_, i) => i).filter(i => r.bets[i].role === 'principal');
     const pool = principals.length ? principals : r.bets.map((_, i) => i);
     const minIdx = pool.reduce((best, i) => (r.bets[i].stake < r.bets[best].stake ? i : best), pool[0]);
     return { fixedIdx: minIdx, fixedTotal: null };

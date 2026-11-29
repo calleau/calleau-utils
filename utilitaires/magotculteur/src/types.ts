@@ -117,7 +117,7 @@ export interface LayInfo {
 }
 
 export interface Cover {
-  type: 'lay' | 'bk' | 'dc';
+  type: 'lay' | 'bk';
   site: string;
   marketName: string;
   outcomeName: string;
@@ -143,12 +143,6 @@ export interface Leg {
   covers: Cover[];
   bestCover: Cover;
   bestK: number;
-}
-
-export interface LegWithCover extends Leg {
-  cover: Cover;
-  stake: number;
-  liability: number | null;
 }
 
 // ===== DETAIL D'UN PARI =====

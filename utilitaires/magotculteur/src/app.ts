@@ -177,14 +177,6 @@ function linkContext(): Links.LinkContext {
   return { data: _data, sitesInfo: _sitesInfo, amountMode: _simpleAmountMode, baseUrl: '../' };
 }
 
-function formatGap(ms: number): string {
-  const totalMin = Math.round(ms / 60000);
-  if (totalMin < 60) return `${totalMin}\u00a0min`;
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return m > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
-}
-
 // ===== BUILD ENGINE OPTS =====
 
 // Mode avancé : réglages globaux du moteur tirés des freebets et des missions des sites,
@@ -471,10 +463,6 @@ function resultMarketsHtml(r: CoveringSetResult): string {
   }).join('');
 }
 
-function resultAllOdds(r: CoveringSetResult): number[] {
-  return r.bets.map(b => b.odds);
-}
-
 function resultOddsFor(r: CoveringSetResult, role: 'principal' | 'cover'): number[] {
   return r.bets.filter(b => b.role === role).map(b => b.odds);
 }
@@ -483,10 +471,6 @@ function formatOddsRange(odds: number[]): string {
   if (!odds.length) return '–';
   const mn = Math.min(...odds), mx = Math.max(...odds);
   return Math.abs(mx - mn) < 0.01 ? fmt(mn) : `${fmt(mn)}\u2013${fmt(mx)}`;
-}
-
-function resultOddsRange(r: CoveringSetResult): string {
-  return formatOddsRange(resultAllOdds(r));
 }
 
 function resultProfitDisplay(r: CoveringSetResult): { cls: string; text: string } {

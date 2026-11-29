@@ -1,6 +1,6 @@
 import type {
-  BetSpec, CoverageRule, EngineOpts, Cover, Leg, LegRef, LayInfo,
-  BetDetail, CoveringSetResult, AllResults, BetType, SiteConfig, AmountConstraint, SeqTiming
+  BetSpec, EngineOpts, Cover, Leg, LegRef, LayInfo,
+  BetDetail, CoveringSetResult, AllResults, AmountConstraint, SeqTiming
 } from './types';
 
 export const MIN_GAP_MS = 90 * 60 * 1000;
@@ -516,7 +516,7 @@ function getAsymStructures(data: any, eventKeys: string[], opts: EngineOpts): As
     if (costCache.has(k)) return costCache.get(k)!;
     let best = 0;
     for (const site of sites) {
-      const o = legGroupOdds(data, legs, site, opts.coteMinParSelection);
+      const o = legGroupOdds(data, legs, site);
       if (o && o > best) best = o;
     }
     const c = best > 1 ? (fb ? 1 / (best - 1) : 1 / best) : null;
@@ -588,7 +588,7 @@ function scoreLegsArray(data: any, legsArray: LegRef[][], opts: EngineOpts): num
     let bestOblig = 0;
     let hasNonOblig = false;
     for (const s of sites) {
-      const o = legGroupOdds(data, legs, s, opts.coteMinParSelection);
+      const o = legGroupOdds(data, legs, s);
       if (!o) continue;
       if (o > bestO) bestO = o;
       if (obligSet.has(s)) {
@@ -706,8 +706,8 @@ function getFreebetEligibleSites(opts: EngineOpts): string[] {
 }
 
 // Combined back odds for a group of legs on one site; null if unavailable/filtered
-function legGroupOdds(data: any, legRefs: LegRef[], site: string, coteMinPerSel: number): number | null {
-  const info = legGroupInfo(data, legRefs, site, coteMinPerSel);
+function legGroupOdds(data: any, legRefs: LegRef[], site: string): number | null {
+  const info = legGroupInfo(data, legRefs, site);
   return info ? info.effOdds : null;
 }
 
@@ -722,7 +722,7 @@ export interface LegGroupInfo {
   layInfo: LayInfo | null;
 }
 
-function legGroupInfo(data: any, legRefs: LegRef[], site: string, coteMinPerSel: number): LegGroupInfo | null {
+function legGroupInfo(data: any, legRefs: LegRef[], site: string): LegGroupInfo | null {
   const layCount = legRefs.filter(l => l.betType === 'Lay').length;
   if (layCount > 0 && legRefs.length > 1) return null; // no combined Lay, no mixed Back+Lay
   if (layCount === 1) {
@@ -738,11 +738,8 @@ function legGroupInfo(data: any, legRefs: LegRef[], site: string, coteMinPerSel:
     return { effOdds, displayOdds: lay.lGross, isLay: true, layInfo: lay };
   }
   // All-Back combo. effOdds (math) = product of net; displayOdds = product of gross.
-  // Cotes min. / max. et cote min. par sélection : toujours comparées à la cote brute (affichée)
-  // (C4, v7.14.0).
-  // Note: coteMinPerSel filtering is NOT applied here — the caller (makeSimultResult)
-  // applies it only to principal-site groups, since covers on other sites should not
-  // be filtered by the principal-site coteMinParSelection.
+  // Cotes min. / max. et cote min. par sélection : appliquées par les appelants (sur les seuls
+  // paris des sites obligatoires), toujours sur la cote brute (affichée) (C4, v7.14.0).
   let combined = 1;
   let combinedGross = 1;
   for (const { eventKey, marketName, outcomeName } of legRefs) {
@@ -761,8 +758,6 @@ function legGroupInfo(data: any, legRefs: LegRef[], site: string, coteMinPerSel:
     combined = roundCombo(combined);
     combinedGross = roundCombo(combinedGross);
   }
-  // Silence unused-param warnings for callers that still pass coteMinPerSel.
-  void coteMinPerSel;
   return { effOdds: combined, displayOdds: combinedGross, isLay: false, layInfo: null };
 }
 
@@ -855,10 +850,10 @@ function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { sat
 
 // Les matchs retenus ne servent qu'aux combinés simultanés : notés sur leurs ensembles de
 // couverture combinables (getComboCoverSets), sans exchange (pas de combinés).
-function comboSideOdds(data: any, eventKey: string, legs: LegRef[], site: string, opts: EngineOpts): number {
+function comboSideOdds(data: any, eventKey: string, legs: LegRef[], site: string): number {
   const val = data[eventKey]?.markets?.[legs[0].marketName]?.[legs[0].outcomeName]?.[site];
   if (val == null || isExchange(val)) return 0;
-  return legGroupOdds(data, legs, site, opts.coteMinParSelection) ?? 0;
+  return legGroupOdds(data, legs, site) ?? 0;
 }
 
 // Note uni-site : toutes les issues sur un même site (le meilleur des sites notés).
@@ -866,7 +861,7 @@ function scoreEventUni(data: any, eventKey: string, sites: string[], opts: Engin
   let best = 0;
   for (const site of sites) {
     for (const coverSet of getComboCoverSets(data, eventKey, opts)) {
-      const odds = coverSet.map(lg => comboSideOdds(data, eventKey, lg, site, opts));
+      const odds = coverSet.map(lg => comboSideOdds(data, eventKey, lg, site));
       if (odds.some(o => o <= 1)) continue;
       const r = opts.betType === 'fb'
         ? 1 / odds.reduce((s, o) => s + 1 / (o - 1), 0)
@@ -882,7 +877,7 @@ function scoreEventUni(data: any, eventKey: string, sites: string[], opts: Engin
 // obligatoires, cash ailleurs, taux = (1 − Σ 1/o cash) / Σ 1/(o − 1) freebet (cf. makeSimultResult).
 function scoreEventMulti(data: any, eventKey: string, oblig: string[], others: string[], opts: EngineOpts): number {
   const fb = opts.betType === 'fb';
-  const bestOdds = (sites: string[], lg: LegRef[]) => sites.reduce((m, s) => Math.max(m, comboSideOdds(data, eventKey, lg, s, opts)), 0);
+  const bestOdds = (sites: string[], lg: LegRef[]) => sites.reduce((m, s) => Math.max(m, comboSideOdds(data, eventKey, lg, s)), 0);
   let best = 0;
   for (const cs of getComboCoverSets(data, eventKey, opts)) {
     const oO = cs.map(lg => bestOdds(oblig, lg));
@@ -954,7 +949,7 @@ function makeSimultResult(
   const boostFactor = boostedIdx != null && opts.boostPct ? 1 + opts.boostPct / 100 : 1;
 
   for (let i = 0; i < n; i++) {
-    const info = legGroupInfo(data, betsLegsArray[i], sitePerGroup[i], opts.coteMinParSelection);
+    const info = legGroupInfo(data, betsLegsArray[i], sitePerGroup[i]);
     if (!info) return null;
     groupInfos.push(info);
     oddsPerGroupBase.push(info.effOdds);
@@ -1057,7 +1052,7 @@ function makeSimultResult(
         if (isFbBet[i] || betsLegsArray[i].some(l => l.betType === 'Lay')) continue;
         let best: { site: string; info: LegGroupInfo } | null = null;
         for (const s of p2Sites) {
-          const info = legGroupInfo(data, betsLegsArray[i], s, opts.coteMinParSelection);
+          const info = legGroupInfo(data, betsLegsArray[i], s);
           if (!info || info.isLay || info.effOdds <= 1) continue;
           if (!best || info.effOdds > best.info.effOdds) best = { site: s, info };
         }
@@ -1403,7 +1398,7 @@ function makeMultiP1Result(
     const legs = betsLegsArray[k];
     const fo: { site: string; info: LegGroupInfo; v: number }[] = [];
     if (!legs.some(l => l.betType === 'Lay')) for (const s of p1Sites) {
-      const info = legGroupInfo(data, legs, s, opts.coteMinParSelection);
+      const info = legGroupInfo(data, legs, s);
       if (!info || info.isLay || info.effOdds <= 1) continue;
       if (opts.coteMin > 0 && info.displayOdds < opts.coteMin) continue;
       if (aboveCoteMax(info.displayOdds, opts)) continue;
@@ -1415,7 +1410,7 @@ function makeMultiP1Result(
     }
     let best: { site: string; info: LegGroupInfo } | null = null;
     for (const s of cashSites) {
-      const info = legGroupInfo(data, legs, s, opts.coteMinParSelection);
+      const info = legGroupInfo(data, legs, s);
       if (info && info.effOdds > 1 && (!best || info.effOdds > best.info.effOdds)) best = { site: s, info };
     }
     if (!fo.length && !best) return null;
@@ -1532,8 +1527,8 @@ function trySimult(
       let bestG = -1, bestRatio = 0;
       for (let g = 0; g < a.length; g++) {
         if (obligSites.includes(a[g]) || extraRequired.includes(a[g])) continue;
-        const o = legGroupOdds(data, betsLegsArray[g], rs, opts.coteMinParSelection);
-        const cur = legGroupOdds(data, betsLegsArray[g], a[g], opts.coteMinParSelection);
+        const o = legGroupOdds(data, betsLegsArray[g], rs);
+        const cur = legGroupOdds(data, betsLegsArray[g], a[g]);
         if (!o || !cur) continue;
         if (o / cur > bestRatio) { bestRatio = o / cur; bestG = g; }
       }
@@ -1556,12 +1551,12 @@ function trySimult(
   function bestSiteForGroup(legRefs: LegRef[], sites: string[]): { site: string; odds: number } | null {
     let best: { site: string; odds: number } | null = null;
     for (const site of sites) {
-      const o = legGroupOdds(data, legRefs, site, opts.coteMinParSelection);
+      const o = legGroupOdds(data, legRefs, site);
       if (!o) continue;
       // Cote max : un site obligatoire trop coté laisse ce pari à un autre site (couverture)
       // au lieu de faire rejeter la combinaison.
       if ((opts.coteMax ?? 0) > 0 && (obligSites.length === 0 || obligSites.includes(site))) {
-        const info = legGroupInfo(data, legRefs, site, opts.coteMinParSelection);
+        const info = legGroupInfo(data, legRefs, site);
         if (!info || (!info.isLay && aboveCoteMax(info.displayOdds, opts))) continue;
       }
       if (!best || o > best.odds) best = { site, odds: o };
@@ -1688,7 +1683,7 @@ function trySimultWithBoost(
   const results: CoveringSetResult[] = [];
   for (let i = 0; i < betsLegsArray.length; i++) {
     // Groupe éligible : au moins une cote dispo sur boostSite (sinon makeSimultResult rejette).
-    if (legGroupOdds(data, betsLegsArray[i], opts.boostSite!, opts.coteMinParSelection) == null) continue;
+    if (legGroupOdds(data, betsLegsArray[i], opts.boostSite!) == null) continue;
     results.push(...trySimult(data, betsLegsArray, eventKeys, symmetry, opts, i));
   }
   return results;
@@ -1705,7 +1700,6 @@ function countSimultCombos(data: any, opts: EngineOpts, topEvents: string[]): nu
 function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progress: Progress, shard?: ComputeShard): CoveringSetResult[] {
   const allEventKeys = Object.keys(data);
 
-  const results: CoveringSetResult[] = [];
   const bestPerCombo = new Map<string, CoveringSetResult>();
   let globalCounter = 0;
 
@@ -1792,7 +1786,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
     });
   }
 
-  return [...results, ...bestPerCombo.values()];
+  return [...bestPerCombo.values()];
 }
 
 // ===== SEQUENTIAL COMPUTATION =====
@@ -2110,9 +2104,6 @@ function computeSeq(data: any, opts: EngineOpts, prep: SeqPrep, progress: Progre
           if (aboveCoteMax(c.BGross, opts)) return;
         }
         const K = legList.reduce((p, l) => p * l.bestK, 1);
-        // Cote nette équivalente des combinés (un seul : sa cote) : ils rapportent tous S × B.
-        const invB = combos.reduce((s, c) => s + 1 / c.B, 0);
-        const B = 1 / invB;
 
         // Paris de couverture de la sélection i pour un engagement total `committed`, réparti
         // entre ses issues pour qu'elles rapportent toutes committed × E.
@@ -2274,8 +2265,6 @@ export function compute(
   onProgress?: (detail: string, done: number, total: number) => void,
   shard?: ComputeShard,
 ): AllResults {
-  const results: CoveringSetResult[] = [];
-
   // Totaux connus d'avance : une seule barre de progression (simultané puis séquentiel).
   const topEvents = opts.allowSimult ? getTopEvents(data, opts) : [];
   const seqPrep = opts.allowSeq ? prepareSeq(data, opts) : null;
@@ -2288,5 +2277,5 @@ export function compute(
   const seq = seqPrep ? computeSeq(data, opts, seqPrep, progress, shard) : [];
   progress.flush();
 
-  return results.concat(simult, seq).sort((a, b) => b.profit - a.profit);
+  return simult.concat(seq).sort((a, b) => b.profit - a.profit);
 }
