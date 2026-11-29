@@ -50,6 +50,13 @@ utilitaires/magotculteur/
 │   ├── build.mjs           # Bundle esbuild → api/dist/server.mjs (`npm run build:api`)
 │   └── Dockerfile          # Image de l'app Coolify `magotculteur-api`
 │
+├── tests/                  # Tests du moteur (`npm test`), cf. 6. Tests
+│   ├── engine.test.mjs     # Invariants + comparaison aux instantanés, par scénario
+│   ├── scenarios.mjs       # Scénarios : cotes figées + réglages
+│   ├── helpers.mjs         # Chargement, évaluation issue par issue / déroulement par déroulement
+│   ├── fixtures/           # Cotes figées (copies de fichiers de debug)
+│   └── snapshots/          # Instantanés des résultats (`npm run test:update`)
+│
 ├── public/
 │   ├── versions.js         # CURRENT_VERSION (pied de page, API) + versions archivées
 │   └── v3.3.4/             # Ancienne version figée, accessible depuis le pied de page
@@ -397,6 +404,21 @@ npm run start:api   # → http://localhost:8080 (GET /health, POST /compute)
 
 Variables d'environnement, Docker et déploiement : `api/README.md`.
 
+### Tests
+
+```bash
+cd utilitaires/magotculteur/
+npm test              # bundle le moteur (tests/build.mjs) puis lance node --test (≈ 40 s)
+npm run test:update   # régénère les instantanés après un changement voulu des résultats
+```
+
+Chaque scénario de `tests/scenarios.mjs` (Freebet P1, asymétriques, Cash Miser / Gagner / Perdre, boost, filtres de cote, sans mission, mode avancé, deux sites en priorité 1, priorité 2, deux bookmakers) est calculé une fois, puis vérifié de deux façons :
+
+- **Invariants**, vrais quel que soit le moteur : mises positives ; uni-site sur un site, multi-sites sur deux ou plus ; aucun combiné sur un exchange ; un Lay jamais principal ; missions obligatoires remplies ; cotes min., max. et min. par sélection respectées ; freebets en priorité 1 joués à 98 % ; un seul pari boosté ; séquentiel chronologique, couvertures selon le placement ; **résultat de chaque issue** (simultané) ou de chaque déroulement réel (séquentiel) conforme à l'objectif (égal partout en Freebet et en Miser ; 0 € sur une couverture gagnante en Gagner ; 0 € sur le combiné gagnant en Perdre), et profit affiché = pire cas ; calcul en 3 parts = calcul complet.
+- **Instantané** (`tests/snapshots/<scénario>.json`) : nombre de résultats, empreinte de tous les résultats et les 10 meilleurs en clair. Tout changement de résultat le fait échouer : s'il est voulu, `npm run test:update` puis vérifier le diff des instantanés avant de commiter.
+
+Les cotes de `tests/fixtures/` sont figées (fichiers de debug du 13/11/2026, VBET + PIWIx, et du 24/05/2026, Unibet ; un second bookmaker fictif est dérivé du second à graine fixe), avec leurs règles de couverture et durées des matchs : une modification de `assets/` ne change pas les tests. Pour ajouter un cas : un scénario dans `scenarios.mjs` (et au besoin un fichier dans `fixtures/`), puis `npm run test:update -- <nom>`.
+
 ### Commandes
 
 | Commande | Description |
@@ -406,3 +428,5 @@ Variables d'environnement, Docker et déploiement : `api/README.md`.
 | `npm run preview` | Serveur statique sur le dossier `dist/` |
 | `npm run build:api` | Bundle de l'API (esbuild) |
 | `npm run start:api` | Lance l'API bundlée |
+| `npm test` | Tests du moteur (invariants + instantanés) |
+| `npm run test:update` | Régénère les instantanés (`-- <scénario>` pour un seul) |

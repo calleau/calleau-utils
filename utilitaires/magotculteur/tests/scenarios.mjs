@@ -1,0 +1,64 @@
+// Scénarios des tests du moteur : chacun = cotes figées + réglages. Partagés par engine.test.mjs
+// (invariants + instantanés) et update-snapshots.mjs (régénération des instantanés).
+import { fixture, opts, site, mission } from './helpers.mjs';
+
+const vp = 'vbet-piwix-2026-11-13';   // VBET (bookmaker) + PIWIx (exchange, Lay)
+const dk = 'deux-bookmakers';         // Unibet + « Autre » fictif
+
+export const scenarios = [
+  {
+    name: 'fb-p1-vbet', fixture: vp,
+    doc: 'Freebet 10 € VBET en priorité 1, simples et combinés de 2-3, simultané + séquentiel',
+    opts: fx => opts(fx, { betType: 'fb', allowedNLegs: [1, 2, 3], sites: { PIWIx: site(), VBET: site({ freebetAmount: 10, freebetPriority: 1 }) } }),
+  },
+  {
+    name: 'fb-asym', fixture: vp,
+    doc: 'Freebet, combinés de 2, symétrique + asym. léger + asymétrique',
+    opts: fx => opts(fx, { betType: 'fb', allowedNLegs: [2], allowSeq: false, allowAsym: true, allowAsymLight: true, sites: { PIWIx: site(), VBET: site({ freebetAmount: 10, freebetPriority: 1 }) } }),
+  },
+  ...['miser', 'gagner', 'perdre'].map(obj => ({
+    name: `cash-${obj}`, fixture: vp,
+    doc: `Cash « ${obj} », mission VBET mise min. 10 €, simples et combinés de 2-3`,
+    opts: fx => opts(fx, { cashObjective: obj, allowedNLegs: [1, 2, 3], sites: { PIWIx: site(), VBET: site({ missions: [mission({ objectif: obj })] }) } }),
+  })),
+  {
+    name: 'cash-boost', fixture: vp,
+    doc: 'Cash, boost de 20 % sur VBET',
+    opts: fx => opts(fx, { allowedNLegs: [1, 2], boostPct: 20, boostSite: 'VBET', sites: { PIWIx: site(), VBET: site({ missions: [mission()] }) } }),
+  },
+  {
+    name: 'cash-filtres', fixture: vp,
+    doc: 'Cash, cote min. 1,5, cote min. par sélection 1,3, cote max. 8, mission sur combinés de 2+',
+    opts: fx => opts(fx, { allowedNLegs: [2, 3], coteMin: 1.5, coteMinParSelection: 1.3, coteMax: 8, sites: { PIWIx: site(), VBET: site({ missions: [mission({ nbCombinesMin: 2 })] }) } }),
+  },
+  {
+    name: 'cash-sans-mission', fixture: vp,
+    doc: 'Cash sans mission ni site obligatoire',
+    opts: fx => opts(fx, { allowedNLegs: [1, 2], sites: { PIWIx: site(), VBET: site() } }),
+  },
+  {
+    name: 'cash-avance', fixture: dk,
+    doc: 'Cash, mode avancé : deux contraintes de montant (mise min. Unibet, profit net min. Autre)',
+    opts: fx => opts(fx, {
+      allowedNLegs: [1, 2],
+      amountConstraints: [{ mode: 'mise_min_par_pari', amount: 10 }, { mode: 'profit_net_min', amount: 5, site: 'Autre' }],
+      sites: { Unibet: site({ missions: [mission()] }), Autre: site({ missions: [mission({ id: 'm2', importance: 'optionnelle', montantMode: 'profit_net_min', montant: 5 })] }) },
+    }),
+  },
+  {
+    name: 'fb-deux-p1', fixture: dk,
+    doc: 'Freebet, deux sites en priorité 1 (Unibet 10 €, Autre 15 €) : programme linéaire',
+    opts: fx => opts(fx, { betType: 'fb', allowedNLegs: [1, 2], sites: { Unibet: site({ freebetAmount: 10, freebetPriority: 1 }), Autre: site({ freebetAmount: 15, freebetPriority: 1 }) } }),
+  },
+  {
+    name: 'fb-p2', fixture: dk,
+    doc: 'Freebet Unibet en priorité 1, Autre en priorité 2 (pour compléter)',
+    opts: fx => opts(fx, { betType: 'fb', allowedNLegs: [1, 2], sites: { Unibet: site({ freebetAmount: 10, freebetPriority: 1 }), Autre: site({ freebetAmount: 5, freebetPriority: 2 }) } }),
+  },
+  {
+    name: 'cash-deux-bookmakers', fixture: dk,
+    // Combinés de 2 seulement : à 3, deux bookmakers donnent des millions de variantes.
+    doc: 'Cash, mission Unibet, combinés de 2 entre deux bookmakers (uni + multi)',
+    opts: fx => opts(fx, { allowedNLegs: [2], sites: { Unibet: site({ missions: [mission({ nbCombinesMin: 2 })] }), Autre: site() } }),
+  },
+].map(s => ({ ...s, build: () => { const fx = fixture(s.fixture); return { fx, o: s.opts(fx) }; } }));

@@ -1,0 +1,16 @@
+{
+  "count": 607,
+  "hash": "5d4db7ebe440d8c39cb132884bf41da5a89ef8b7f598759130e6795f7fc618fe",
+  "top": [
+    "simult#multi#sym#VBET:cash:principal::France vs Turquie_2026-11-15T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::France vs Turquie_2026-11-15T19:45|1X2|X|Back:1.5850/PIWIx:cash:cover::France vs Turquie_2026-11-15T19:45|1X2|2|Back:1.0317#-0.5767",
+    "simult#multi#sym#VBET:cash:principal::France vs Turquie_2026-11-15T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::France vs Turquie_2026-11-15T19:45|1X2|1|Lay:9.7068#-0.5808",
+    "simult#multi#sym#VBET:cash:principal::Portugal vs Danemark_2026-11-14T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::Portugal vs Danemark_2026-11-14T19:45|1X2|1|Lay:9.6521#-0.6287",
+    "simult#multi#sym#VBET:cash:principal::Serbie vs Allemagne_2026-11-13T19:45|1X2|2|Back:10.0000/PIWIx:cash:cover::Serbie vs Allemagne_2026-11-13T19:45|1X2|2|Lay:9.6210#-0.6539",
+    "simult#multi#sym#VBET:cash:principal::Bulgarie vs Islande_2026-11-13T19:45|1X2|2|Back:10.0000/PIWIx:cash:cover::Bulgarie vs Islande_2026-11-13T19:45|1X2|2|Lay:9.6384#-0.6544",
+    "simult#multi#sym#VBET:cash:principal::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|2|Back:10.0000/PIWIx:cash:cover::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|2|Lay:9.6368#-0.6565",
+    "simult#multi#sym#VBET:cash:principal::Portugal vs Danemark_2026-11-14T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::Portugal vs Danemark_2026-11-14T19:45|1X2|X|Back:3.0692/PIWIx:cash:cover::Portugal vs Danemark_2026-11-14T19:45|1X2|2|Back:2.2823#-0.6715",
+    "simult#multi#sym#VBET:cash:principal::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|X|Back:2.4007/PIWIx:cash:cover::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|2|Back:1.1515#-0.6723",
+    "simult#multi#sym#VBET:cash:principal::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|1|Lay:9.6100#-0.6757",
+    "simult#multi#sym#PIWIx:cash:cover::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|1|Back:0.3968/PIWIx:cash:cover::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|X|Back:1.8532/VBET:cash:principal::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|2|Back:10.0000#-0.6900"
+  ]
+}

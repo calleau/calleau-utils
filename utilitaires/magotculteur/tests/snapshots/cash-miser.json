@@ -1,0 +1,16 @@
+{
+  "count": 19882,
+  "hash": "4213144df326648f1cbb109973abbfe556b28a94e5ec01c7a527d940ff4c20b8",
+  "top": [
+    "simult#multi#sym#VBET:cash:principal::France vs Turquie_2026-11-15T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::France vs Turquie_2026-11-15T19:45|1X2|X|Back:1.5403/PIWIx:cash:cover::France vs Turquie_2026-11-15T19:45|1X2|2|Back:1.0026#-0.8429",
+    "simult#multi#sym#VBET:cash:principal::France vs Turquie_2026-11-15T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::France vs Turquie_2026-11-15T19:45|1X2|1|Lay:9.4327#-0.8468",
+    "simult#multi#sym#VBET:cash:principal::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|2|Back:10.0000/PIWIx:cash:cover::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|2|Lay:9.4201#-0.8666",
+    "simult#multi#sym#VBET:cash:principal::Écosse vs Macédoine du Nord_2026-11-13T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::Écosse vs Macédoine du Nord_2026-11-13T19:45|1X2|1|Lay:9.4017#-0.8803",
+    "simult#multi#sym#PIWIx:cash:cover::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|1|Back:0.3879/PIWIx:cash:cover::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|X|Back:1.8115/VBET:cash:principal::Liechtenstein vs Azerbaïdjan_2026-11-13T19:45|1X2|2|Back:10.0000#-0.8994",
+    "simult#multi#sym#VBET:cash:principal::Écosse vs Macédoine du Nord_2026-11-13T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::Écosse vs Macédoine du Nord_2026-11-13T19:45|1X2|X|Back:1.3778/PIWIx:cash:cover::Écosse vs Macédoine du Nord_2026-11-13T19:45|1X2|2|Back:0.5392#-0.9170",
+    "simult#multi#sym#VBET:cash:principal::Serbie vs Allemagne_2026-11-13T19:45|1X2|2|Back:10.0000/PIWIx:cash:cover::Serbie vs Allemagne_2026-11-13T19:45|1X2|2|Lay:9.3493#-0.9178",
+    "simult#multi#sym#PIWIx:cash:cover::Serbie vs Allemagne_2026-11-13T19:45|1X2|1|Back:1.0026/PIWIx:cash:cover::Serbie vs Allemagne_2026-11-13T19:45|1X2|X|Back:1.6681/VBET:cash:principal::Serbie vs Allemagne_2026-11-13T19:45|1X2|2|Back:10.0000#-0.9707",
+    "simult#multi#sym#VBET:cash:principal::Norvège vs Pays de Galles_2026-11-14T17:00|1X2|1|Back:10.0000/PIWIx:cash:cover::Norvège vs Pays de Galles_2026-11-14T17:00|1X2|1|Lay:9.2741#-1.0113",
+    "simult#multi#sym#VBET:cash:principal::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|1|Back:10.0000/PIWIx:cash:cover::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|X|Back:2.3113/PIWIx:cash:cover::Slovaquie vs Îles Féroé_2026-11-13T19:45|1X2|2|Back:1.1086#-1.0199"
+  ]
+}

@@ -6,7 +6,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:api": "node api/build.mjs",
-    "start:api": "node api/dist/server.mjs"
+    "start:api": "node api/dist/server.mjs",
+    "test": "node tests/build.mjs && node --test \"tests/*.test.mjs\"",
+    "test:update": "node tests/build.mjs && node tests/update-snapshots.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",

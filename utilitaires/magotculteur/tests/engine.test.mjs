@@ -1,0 +1,154 @@
+// Tests du moteur (`npm test`) : pour chaque scénario (tests/scenarios.mjs), des invariants qui
+// doivent toujours tenir, puis la comparaison à l'instantané figé (tests/snapshots/).
+// Un changement voulu des résultats : `npm run test:update`, puis vérifier le diff.
+import { describe, it, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { eng, signature, simultOutcomes, seqOutcomes, cashOut, close } from './helpers.mjs';
+import { scenarios } from './scenarios.mjs';
+import { snapshotOf, readSnapshot } from './snapshot.mjs';
+
+const isLay = b => b.legs.some(l => l.betType === 'Lay');
+const exchangeOdds = (data, b) => eng.isExchange(data[b.legs[0].eventKey]?.markets?.[b.legs[0].marketName]?.[b.legs[0].outcomeName]?.[b.site]);
+
+// Sites obligatoires (comme getObligatorySites) : Freebet, priorité 1 ; Cash, mission obligatoire.
+const obligatorySites = o => Object.entries(o.sites)
+  .filter(([, c]) => o.betType === 'fb' ? c.freebetPriority === 1 && c.freebetAmount > 0 : c.missions.some(m => m.importance === 'obligatoire'))
+  .map(([s]) => s);
+
+// Vérifie `check(r)` sur chaque résultat ; en cas d'échec, cite le premier résultat fautif.
+function every(results, what, check) {
+  for (const r of results) {
+    const msg = check(r);
+    if (msg) assert.fail(`${what} : ${msg}\n  résultat : ${signature(r)}`);
+  }
+}
+
+for (const s of scenarios) {
+  describe(`${s.name} — ${s.doc}`, () => {
+    let fx, o, results, oblig;
+    before(() => {
+      ({ fx, o } = s.build());
+      results = eng.compute(fx.data, o);
+      oblig = obligatorySites(o);
+    });
+
+    it('produit des résultats', () => assert.ok(results.length > 0, 'aucun résultat'));
+
+    it('mises, profits et taux valides', () => every(results, 'valeurs', r =>
+      r.bets.some(b => !(b.stake > 0) || !isFinite(b.stake)) ? 'mise nulle, négative ou infinie'
+        : !isFinite(r.profit) || !isFinite(r.rate) ? 'profit ou taux non fini' : null));
+
+    it('placement : uni-site = un site, multi-sites = deux ou plus', () => every(results, 'placement', r => {
+      const n = new Set(r.bets.map(b => b.site)).size;
+      return r.placement === 'uni' && n !== 1 ? `uni-site sur ${n} sites`
+        : r.placement === 'multi' && n < 2 ? 'multi-sites sur un seul site' : null;
+    }));
+
+    it('aucun combiné sur un exchange', () => every(results, 'exchange', r =>
+      r.bets.some(b => b.legs.length > 1 && exchangeOdds(fx.data, b)) ? 'combiné placé sur un exchange' : null));
+
+    it('un Lay ne sert qu\'à couvrir', () => {
+      if (!oblig.length) return;
+      every(results, 'Lay', r => r.bets.some(b => isLay(b) && b.role === 'principal') ? 'Lay principal' : null);
+    });
+
+    it('missions obligatoires remplies', () => {
+      for (const [siteName, cfg] of Object.entries(o.sites)) for (const m of cfg.missions) {
+        if (m.importance !== 'obligatoire') continue;
+        every(results, `mission ${m.id} de ${siteName}`, r => {
+          if (!r.satisfiedMissions.includes(m.id)) return 'absente de satisfiedMissions';
+          const ok = r.bets.some(b => b.site === siteName && b.betType === 'cash' && !isLay(b)
+            && b.legs.length >= (m.nbCombinesMin || 1) && !(m.coteMin > 0 && b.odds < m.coteMin)
+            && (m.montantMode !== 'mise_min' || b.stake >= m.montant - 1e-6));
+          return ok ? null : 'aucun pari ne la remplit';
+        });
+      }
+    });
+
+    it('cotes min. / max. sur les sites obligatoires (hors Lay)', () => every(results, 'cotes', r => {
+      for (const b of r.bets) {
+        if (isLay(b) || (oblig.length && !oblig.includes(b.site))) continue;
+        if (r.timing === 'seq' && b.role === 'cover' && b.site !== r.bets.find(x => x.role === 'principal').site) continue;
+        if (o.coteMin > 0 && b.odds < o.coteMin - 1e-9) return `cote ${b.odds} < cote min. ${o.coteMin}`;
+        if ((o.coteMax ?? 0) > 0 && b.odds > o.coteMax + 1e-9) return `cote ${b.odds} > cote max. ${o.coteMax}`;
+        if (o.coteMinParSelection > 0 && b.legs.length > 1 && b.role === 'principal') {
+          for (const l of b.legs) {
+            const g = eng.getBackOddsGross(fx.data[l.eventKey].markets[l.marketName][l.outcomeName][b.site]);
+            if (g < o.coteMinParSelection) return `sélection à ${g} < cote min. par sélection ${o.coteMinParSelection}`;
+          }
+        }
+      }
+      return null;
+    }));
+
+    it('freebets en priorité 1 joués en entier (98 % au moins)', () => {
+      if (o.betType !== 'fb') return;
+      every(results, 'freebet', r => {
+        for (const sname of oblig) {
+          const used = r.bets.filter(b => b.site === sname && b.betType === 'fb').reduce((x, b) => x + b.stake, 0);
+          if (used < o.sites[sname].freebetAmount * 0.98) return `${sname} : ${used.toFixed(2)} € joués sur ${o.sites[sname].freebetAmount} €`;
+        }
+        return null;
+      });
+    });
+
+    it('boost : un seul pari boosté, sur le site du boost', () => {
+      if (!(o.boostPct > 0)) return;
+      every(results, 'boost', r => {
+        const bs = r.bets.filter(b => b.boosted);
+        return bs.length !== 1 ? `${bs.length} paris boostés` : bs[0].site !== o.boostSite ? `boost sur ${bs[0].site}`
+          : r.profitNoBoost === undefined ? 'profit sans boost absent' : null;
+      });
+    });
+
+    it('séquentiel : matchs distincts dans l\'ordre, couvertures selon le placement', () => every(results.filter(r => r.timing === 'seq'), 'séquentiel', r => {
+      const p = r.bets.find(b => b.role === 'principal');
+      const times = p.legs.map(l => new Date(fx.data[l.eventKey].dateTime).getTime());
+      if (new Set(p.legs.map(l => l.eventKey)).size !== p.legs.length) return 'match répété';
+      if (times.some((t, i) => i > 0 && !(t > times[i - 1]))) return 'matchs hors de l\'ordre chronologique';
+      const covers = r.bets.filter(b => b.role === 'cover');
+      if (r.placement === 'uni' && covers.some(b => b.site !== p.site)) return 'uni-site avec une couverture ailleurs';
+      if (r.placement === 'multi' && covers.some(b => b.site === p.site)) return 'multi-sites avec une couverture sur le site du combiné';
+      return null;
+    }));
+
+    it('résultat de chaque issue conforme à l\'objectif, profit = pire cas', () => {
+      const obj = o.betType === 'fb' ? 'egal' : o.cashObjective === 'miser' ? 'egal' : o.cashObjective;
+      every(results, 'issues', r => {
+        const scale = Math.max(1, r.bets.reduce((x, b) => x + cashOut(b) + b.stake, 0));
+        const zero = v => Math.abs(v) <= 1e-6 * scale + 1e-6;
+        if (r.timing === 'simult') {
+          const oc = simultOutcomes(fx.data, r);
+          const nets = oc.map(x => x.net);
+          if (!close(Math.min(...nets), r.profit)) return `profit ${r.profit} ≠ pire issue ${Math.min(...nets)}`;
+          const both = oc.some(x => x.bet.role === 'principal') && oc.some(x => x.bet.role === 'cover');
+          if (obj === 'egal' || !both) return close(Math.max(...nets), Math.min(...nets)) ? null : `issues inégales (${Math.min(...nets)} … ${Math.max(...nets)})`;
+          const fixed = oc.filter(x => x.bet.role === (obj === 'gagner' ? 'cover' : 'principal'));
+          return fixed.every(x => zero(x.net)) ? null : `« ${obj} » : un pari ${obj === 'gagner' ? 'de couverture' : 'principal'} gagnant donne ${fixed.find(x => !zero(x.net)).net}`;
+        }
+        const oc = seqOutcomes(fx.data, r);
+        const nets = oc.map(x => x.net);
+        if (!close(Math.min(...nets), r.profit)) return `profit ${r.profit} ≠ pire déroulement ${Math.min(...nets)}`;
+        if (obj === 'egal') return close(Math.max(...nets), Math.min(...nets)) ? null : `déroulements inégaux (${Math.min(...nets)} … ${Math.max(...nets)})`;
+        if (obj === 'gagner') return oc.filter(x => x.step !== 'combiné').every(x => zero(x.net)) ? null : 'une couverture gagnante ne donne pas 0 €';
+        return zero(oc.find(x => x.step === 'combiné').net) ? null : 'le combiné gagnant ne donne pas 0 €';
+      });
+    });
+
+    if (s.name === 'cash-miser') {
+      it('calcul en 3 parts (workers) = calcul complet', () => {
+        const parts = [0, 1, 2].flatMap(index => eng.compute(fx.data, o, undefined, { index, count: 3 }));
+        assert.deepEqual(parts.map(signature).sort(), results.map(signature).sort());
+      });
+    }
+
+    it('identique à l\'instantané', () => {
+      const snap = readSnapshot(s.name);
+      assert.ok(snap, `pas d'instantané : lancer « npm run test:update -- ${s.name} »`);
+      const cur = snapshotOf(results);
+      assert.deepEqual({ count: cur.count, top: cur.top }, { count: snap.count, top: snap.top },
+        'résultats différents de l\'instantané (changement voulu : npm run test:update)');
+      assert.equal(cur.hash, snap.hash, 'mêmes 10 meilleurs, mais d\'autres résultats ont changé (changement voulu : npm run test:update)');
+    });
+  });
+}
