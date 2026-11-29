@@ -125,8 +125,17 @@ export function buildCouvSeqUrl(r: CoveringSetResult, ctx: LinkContext): string 
   const odds = principal.legs.map(l => getLegIndivOdds(ctx.data, l, principal.site) ?? null);
   const isDefaultOdds = odds.length === 2 && odds.every(o => o == null);
   if (!isDefaultOdds) bet.o = odds;
+  // Combiné boosté : couv-seq n'a pas de boost, mais ne se sert que de la cote totale
+  // du pari placé. Mode « Cote totale » avec la cote boostée ; les cotes individuelles
+  // (avant boost) restent pour l'information.
+  const pct = boostPctOf(principal);
+  if (pct != null) {
+    bet.m = 'total';
+    bet.to = Math.round(principal.odds * 10000) / 10000;
+  }
   bet.w = principal.site;
-  bet.i = betLegsLabel(ctx.data, principal);
+  bet.i = betLegsLabel(ctx.data, principal)
+    + (pct != null ? ` (boost +${fmtNumFrTrim(pct, 2)} %, cote avant boost ${fmtNumFrTrim(principal.oddsBase!, 4, 2)})` : '');
 
   // Covers compacts (omission : status="pending", backOdd=null, layOdd=null,
   // backComm=3, layComm=3, loss=null). La commission va sur la cote utilisée.
