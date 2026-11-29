@@ -135,6 +135,45 @@ for (const s of scenarios) {
       });
     });
 
+    // Mission garantie / ou remboursé (v7.19.0) : missions obligatoires « Gagner » / « Perdre ».
+    const covMissions = () => o.betType !== 'cash' ? [] : Object.entries(o.sites).flatMap(([site, c]) =>
+      c.missions.filter(m => m.importance === 'obligatoire' && (m.objectif === 'gagner' || m.objectif === 'perdre')).map(m => ({ site, m })));
+    const meets = (b, site, m) => b.site === site && b.betType === 'cash' && !isLay(b)
+      && b.legs.length >= (m.nbCombinesMin || 1) && !(m.coteMin > 0 && b.odds < m.coteMin)
+      && (m.montantMode !== 'mise_min' || b.stake >= m.montant - 1e-6);
+
+    it('mission garantie / ou remboursé : étiquette conforme aux issues', () => {
+      const ms = covMissions();
+      every(results, 'mission garantie', r => {
+        if (!ms.length) return r.missionGuaranteed === undefined ? null : 'étiquette sans mission Gagner / Perdre';
+        if (typeof r.missionGuaranteed !== 'boolean') return 'étiquette absente';
+        const oc = r.timing === 'simult' ? simultOutcomes(fx.data, r) : seqOutcomes(fx.data, r);
+        // Ou remboursé : la mission n'est pas validée sur une issue, remboursée (0 €).
+        if (!r.missionGuaranteed) {
+          const scale = Math.max(1, r.bets.reduce((x, b) => x + cashOut(b), 0));
+          return oc.some(x => Math.abs(x.net) <= 1e-6 * scale) ? null : 'ou remboursé sans issue à 0 €';
+        }
+        if (r.timing !== 'simult') return null;
+        // Garantie (simultané) : sur chaque issue, Gagner = un pari gagnant remplit la mission,
+        // Perdre = un pari perdant la remplit.
+        for (const x of oc) for (const { site, m } of ms) {
+          const pool = m.objectif === 'gagner' ? x.bets : r.bets.filter(b => !x.bets.includes(b));
+          if (!pool.some(b => meets(b, site, m))) return `garantie, mais mission ${m.id} non validée si ${x.bet.legs.map(l => l.outcomeName).join('*')} gagne`;
+        }
+        return null;
+      });
+    });
+
+    if (s.name === 'cash-gagner' || s.name === 'cash-perdre') {
+      it('mission garantie / ou remboursé : chaque case ne garde que sa catégorie', () => {
+        assert.ok(results.some(r => r.missionGuaranteed) && results.some(r => r.missionGuaranteed === false), 'une seule catégorie');
+        for (const g of [true, false]) {
+          const only = eng.compute(fx.data, { ...o, allowMissionGuaranteed: g, allowMissionConditional: !g });
+          assert.deepEqual(only.map(signature).sort(), results.filter(r => r.missionGuaranteed === g).map(signature).sort());
+        }
+      });
+    }
+
     if (s.name === 'cash-miser') {
       it('calcul en 3 parts (workers) = calcul complet', () => {
         const parts = [0, 1, 2].flatMap(index => eng.compute(fx.data, o, undefined, { index, count: 3 }));

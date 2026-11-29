@@ -196,6 +196,14 @@
 							<input type="checkbox" id="ff-cb-asym" onchange="setMethodToggle('asym', this.checked)" />
 							Asymétrique
 						</label>
+						<label class="ff-toggle-label ff-toggle-label--newrow" title="Quel que soit le résultat, la mission est validée : la perte est payée sur toutes les issues. Cash, objectif Gagner ou Perdre uniquement.">
+							<input type="checkbox" id="ff-cb-mission-guaranteed" checked onchange="setMissionCoverageToggle('guaranteed', this.checked)" />
+							Mission garantie
+						</label>
+						<label class="ff-toggle-label" title="Selon le résultat, la mission est validée (c'est là qu'est la perte) ou tout est remboursé (0 €). Cash, objectif Gagner ou Perdre uniquement.">
+							<input type="checkbox" id="ff-cb-mission-conditional" checked onchange="setMissionCoverageToggle('conditional', this.checked)" />
+							Mission ou remboursé
+						</label>
 					</div>
 				</div>
 

@@ -160,6 +160,42 @@
 .ff-toggle-label--disabled input[type="checkbox"] {
 	cursor: not-allowed;
 }
+/* Début d'une nouvelle paire (Mission garantie / ou remboursé, après Asymétrique seul sur sa ligne) */
+.ff-toggle-label--newrow {
+	grid-column: 1;
+}
+
+/* Résultats : pills Mission garantie / Mission ou remboursé (activables au clic) */
+.ff-mcov-pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+.ff-mcov-pill {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.45rem;
+	padding: 5px 12px;
+	border-radius: 999px;
+	border: 1px solid var(--color-divider);
+	background: var(--color-surface);
+	color: var(--color-muted);
+	font-size: 0.82rem;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.ff-mcov-pill:hover:not(:disabled) { border-color: var(--c-primary); }
+.ff-mcov-pill--active {
+	background: rgba(92, 137, 157, 0.14);
+	border-color: var(--c-primary);
+	color: var(--color-text);
+	font-weight: 600;
+}
+.ff-mcov-pill:disabled { opacity: 0.45; cursor: not-allowed; }
+.ff-mcov-pill-loss {
+	font-family: 'DM Mono', monospace;
+	font-size: 0.78rem;
+}
 
 /* Cover badge variant */
 .ff-betrow-badge--cover {

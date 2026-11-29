@@ -56,6 +56,13 @@ let _allowSym = true;
 let _allowAsymLight = false;
 let _allowAsym = false;
 let _savedMethods: { seq: boolean; simult: boolean; sym: boolean; asymLight: boolean; asym: boolean } | null = null;
+// Mission garantie / Mission ou remboursé (v7.19.0) : choix de l'utilisateur, conservé même
+// quand la paire est grisée (Freebet, Miser) ; au moins une des deux cochée.
+let _allowMissionGuaranteed = true;
+let _allowMissionConditional = true;
+// Pills des résultats (les deux cases cochées) : catégories affichées, remises à zéro à chaque calcul.
+let _mcovPillsShown = false;
+let _mcovPills = { guaranteed: true, conditional: true };
 
 // ===== PREFS =====
 const PREFS_KEY = 'ff_prefs_v2';
@@ -79,6 +86,8 @@ function savePrefs() {
       allowSym: _savedMethods ? _savedMethods.sym : _allowSym,
       allowAsymLight: _savedMethods ? _savedMethods.asymLight : _allowAsymLight,
       allowAsym: _savedMethods ? _savedMethods.asym : _allowAsym,
+      allowMissionGuaranteed: _allowMissionGuaranteed,
+      allowMissionConditional: _allowMissionConditional,
       // Mode avancé : config de tous les sites déjà configurés, y compris ceux absents
       // du JSON courant (retrouvée quand le site revient).
       advSites: _advSites,
@@ -314,8 +323,26 @@ function buildEngineOpts(): EngineOpts {
     allowSym: _allowSym,
     allowAsymLight: _allowAsymLight,
     allowAsym: _allowAsym,
+    // Paire grisée : les deux catégories (le choix sauvegardé ne s'applique pas).
+    allowMissionGuaranteed: !missionCoverageAvailable() || _allowMissionGuaranteed,
+    allowMissionConditional: !missionCoverageAvailable() || _allowMissionConditional,
     ...(seqTiming() ? { seqTiming: seqTiming()! } : {}),
   };
+}
+
+// « Mission garantie / Mission ou remboursé » n'a de sens qu'en Cash, objectif Gagner ou
+// Perdre (mode avancé : objectif retenu des missions, porté par une mission obligatoire).
+// En Miser, placer le pari suffit : la mission est toujours garantie.
+function missionCoverageAvailable(): boolean {
+  if (_betType !== 'cash') return false;
+  if (!_advancedMode) return _simpleCashObjective === 'gagner' || _simpleCashObjective === 'perdre';
+  const sites: Record<string, SiteConfig> = {};
+  for (const s of _data ? collectSites(_data) : Object.keys(_advSites)) {
+    if (_advSites[s]) sites[s] = _advSites[s];
+  }
+  const { cashObjective } = deriveAdvancedParams(sites);
+  return (cashObjective === 'gagner' || cashObjective === 'perdre')
+    && Object.values(sites).some(c => c.missions.some(m => m.importance === 'obligatoire' && m.objectif === cashObjective));
 }
 
 // ===== DURÉES DES MATCHS (séquentiel) =====
@@ -848,6 +875,7 @@ function renderResults(results: AllResults) {
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       <input id="ff-search" class="ff-search-input" placeholder="Rechercher un match…" oninput="onSearchInput()" />
     </div>
+    ${_mcovPillsShown ? `<div id="ff-mcov-pills" class="ff-mcov-pills"></div>` : ''}
     <p id="ff-summary" class="ff-summary"></p>
     <div id="ff-cards"></div>
     <div id="ff-more"></div>`;
@@ -860,7 +888,10 @@ function renderPage() {
   if (!cards) return;
   const q = ((document.getElementById('ff-search') as HTMLInputElement)?.value ?? '').trim().toLowerCase();
 
+  renderMissionCoveragePills();
+  const mcovPartial = _mcovPillsShown && !(_mcovPills.guaranteed && _mcovPills.conditional);
   const filtered = _results.filter(r => {
+    if (!passesMissionCoveragePills(r)) return false;
     if (!passesColFilters(r)) return false;
     if (!q) return true;
     return r.eventKeys.some(ek => {
@@ -875,7 +906,7 @@ function renderPage() {
 
   const summaryEl = document.getElementById('ff-summary');
   if (summaryEl) {
-    summaryEl.textContent = q
+    summaryEl.textContent = q || mcovPartial
       ? `${filtered.length} résultat${filtered.length > 1 ? 's' : ''} — ${Math.min(_visibleCount, filtered.length)} affiché${filtered.length > 1 ? 's' : ''}`
       : `${_results.length} combinaison${_results.length > 1 ? 's' : ''} — ${Math.min(_visibleCount, filtered.length)} affichée${_results.length > 1 ? 's' : ''}`;
   }
@@ -916,6 +947,46 @@ function renderPage() {
 }
 
 function showMore() { _visibleCount += 50; renderPage(); }
+
+// ===== PILLS MISSION GARANTIE / MISSION OU REMBOURSÉ =====
+
+function passesMissionCoveragePills(r: CoveringSetResult): boolean {
+  if (!_mcovPillsShown || r.missionGuaranteed === undefined) return true;
+  return r.missionGuaranteed ? _mcovPills.guaranteed : _mcovPills.conditional;
+}
+
+// Une pill par catégorie, avec la plus faible perte (meilleur résultat) de la catégorie, sur
+// tous les résultats (sans les filtres de colonnes ni la recherche) : chiffre stable.
+function renderMissionCoveragePills() {
+  const el = document.getElementById('ff-mcov-pills');
+  if (!el) return;
+  const best = (g: boolean) => {
+    let b: CoveringSetResult | null = null;
+    for (const r of _results) if (r.missionGuaranteed === g && (!b || r.profit > b.profit)) b = r;
+    return b;
+  };
+  const pill = (kind: 'guaranteed' | 'conditional', label: string, title: string) => {
+    const b = best(kind === 'guaranteed');
+    const active = _mcovPills[kind] && !!b;
+    const value = b ? resultProfitDisplay(b).text : 'aucun résultat';
+    return `<button type="button" class="ff-mcov-pill${active ? ' ff-mcov-pill--active' : ''}" aria-pressed="${active}"
+      ${b ? '' : 'disabled'} title="${esc(title)}" onclick="toggleMissionCoveragePill('${kind}')">
+      ${esc(label)}<span class="ff-mcov-pill-loss">${esc(value)}</span></button>`;
+  };
+  el.innerHTML = pill('guaranteed', 'Mission garantie', 'Validée quel que soit le résultat. Plus faible perte de la catégorie ; cliquer pour afficher ou masquer.')
+    + pill('conditional', 'Mission ou remboursé', 'Validée selon le résultat, sinon remboursé (0 €). Plus faible perte de la catégorie ; cliquer pour afficher ou masquer.');
+}
+
+// Désactiver la dernière pill active réactive l'autre.
+function toggleMissionCoveragePill(kind: 'guaranteed' | 'conditional') {
+  const other = kind === 'guaranteed' ? 'conditional' : 'guaranteed';
+  // L'autre catégorie est vide : on ne masquerait que la seule qui a des résultats.
+  if (_mcovPills[kind] && !_results.some(r => r.missionGuaranteed === (other === 'guaranteed'))) return;
+  _mcovPills[kind] = !_mcovPills[kind];
+  if (!_mcovPills[kind] && !_mcovPills[other]) _mcovPills[other] = true;
+  _visibleCount = 50;
+  renderPage();
+}
 
 // ===== UI STATE =====
 
@@ -1077,6 +1148,34 @@ function setMethodToggle(method: string, val: boolean) {
   }
   resetResults();
   savePrefs();
+}
+
+// Mission garantie / Mission ou remboursé : décocher la dernière case coche l'autre.
+function setMissionCoverageToggle(kind: 'guaranteed' | 'conditional', val: boolean) {
+  if (kind === 'guaranteed') _allowMissionGuaranteed = val;
+  else _allowMissionConditional = val;
+  if (!_allowMissionGuaranteed && !_allowMissionConditional) {
+    if (kind === 'guaranteed') _allowMissionConditional = true;
+    else _allowMissionGuaranteed = true;
+  }
+  resetResults(); // met aussi les cases à jour (updateMissionCoverageAvailability)
+  savePrefs();
+}
+
+// Paire grisée et les deux cases cochées hors Cash Gagner / Perdre ; sinon le choix sauvegardé.
+function updateMissionCoverageAvailability() {
+  const on = missionCoverageAvailable();
+  const mapping: Array<[string, boolean]> = [
+    ['ff-cb-mission-guaranteed', on ? _allowMissionGuaranteed : true],
+    ['ff-cb-mission-conditional', on ? _allowMissionConditional : true],
+  ];
+  for (const [id, checked] of mapping) {
+    const cb = document.getElementById(id) as HTMLInputElement | null;
+    if (!cb) continue;
+    cb.disabled = !on;
+    cb.checked = checked;
+    cb.closest('.ff-toggle-label')?.classList.toggle('ff-toggle-label--disabled', !on);
+  }
 }
 
 function setAdvancedMode(val: boolean) {
@@ -1292,6 +1391,8 @@ function setSite(site: string) {
 function resetResults() {
   _results = [];
   (document.getElementById('ff-results') as any).hidden = true;
+  // Appelé à chaque changement de paramètre : type de mise, objectif, missions du mode avancé…
+  updateMissionCoverageAvailability();
 }
 
 // ===== WORKER =====
@@ -1354,7 +1455,18 @@ async function tryRender() {
     const undated = Object.values(_data).filter((ev: any) => !ev?.dateTime).length;
     if (undated) notes.push(`${undated} match${undated > 1 ? 's' : ''} sans date écarté${undated > 1 ? 's' : ''} du séquentiel.`);
   }
+  // Mission garantie seule en Gagner : chaque pari gagnant doit la remplir, donc tous les paris
+  // sur le site de la mission (uni-site), et une seule mission Gagner (un seul pari gagne).
+  const mcovOn = missionCoverageAvailable();
+  if (mcovOn && _allowMissionGuaranteed && !_allowMissionConditional) {
+    const gagnerSites = Object.entries(buildEngineOpts().sites)
+      .filter(([, c]) => c.missions.some(m => m.importance === 'obligatoire' && m.objectif === 'gagner')).length;
+    if (gagnerSites > 1) notes.push('Mission garantie : impossible avec des missions « Gagner » sur plusieurs sites (un seul pari gagne).');
+    else if (gagnerSites === 1 && !_allowUni) notes.push('Mission garantie en « Gagner » : uniquement en uni-site (tous les paris sur le site de la mission).');
+  }
   showCalcNote(notes.join(' '));
+  _mcovPillsShown = mcovOn && _allowMissionGuaranteed && _allowMissionConditional;
+  _mcovPills = { guaranteed: true, conditional: true };
 
   _results = [];
   _colFilters = {};
@@ -1530,6 +1642,8 @@ function onJsonChange() {
       updateSiteSelect([]);
     }
   }
+  // Mode avancé : les missions prises en compte sont celles des sites du nouveau JSON.
+  updateMissionCoverageAvailability();
   (document.getElementById('ff-calc-btn') as HTMLButtonElement).disabled = !_data;
 }
 
@@ -1582,6 +1696,8 @@ window.setMinOddsPerSelection = setMinOddsPerSelection;
 window.setBoostPct = setBoostPct;
 window.toggleNLegs = toggleNLegs;
 window.setMethodToggle = setMethodToggle;
+window.setMissionCoverageToggle = setMissionCoverageToggle;
+window.toggleMissionCoveragePill = toggleMissionCoveragePill;
 window.openSeqTiming = openSeqTiming;
 window.closeSeqTiming = closeSeqTiming;
 window.setSeqSportField = setSeqSportField;
@@ -1652,6 +1768,8 @@ function downloadDebugJson() {
       allowSym: _allowSym,
       allowAsymLight: _allowAsymLight,
       allowAsym: _allowAsym,
+      allowMissionGuaranteed: _allowMissionGuaranteed,
+      allowMissionConditional: _allowMissionConditional,
       advSites: _advSites,
     },
     engineOpts: opts,
@@ -1693,6 +1811,8 @@ function downloadDebugStateJson() {
       allowSym: _allowSym,
       allowAsymLight: _allowAsymLight,
       allowAsym: _allowAsym,
+      allowMissionGuaranteed: _allowMissionGuaranteed,
+      allowMissionConditional: _allowMissionConditional,
       advSites: _advSites,
     },
     engineOpts: opts,
@@ -1725,6 +1845,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Avant tout set*() : ils appellent savePrefs(), qui écrirait une config vide.
   if (typeof prefs.simpleSite === 'string') _preferredSimpleSite = prefs.simpleSite;
   restoreAdvSites(prefs.advSites);
+  // Mission garantie / ou remboursé : au moins une des deux cases (préférences d'avant la
+  // v7.19.0 : les deux).
+  if (prefs.allowMissionGuaranteed === false || prefs.allowMissionConditional === false) {
+    _allowMissionGuaranteed = prefs.allowMissionGuaranteed !== false;
+    _allowMissionConditional = prefs.allowMissionConditional !== false || !_allowMissionGuaranteed;
+  }
   if (prefs.seqTiming && Array.isArray(prefs.seqTiming.sports) && prefs.seqTiming.default) _seqTimingCustom = prefs.seqTiming;
   if (prefs.betType) setBetType(prefs.betType);
   if (prefs.simpleCashObjective) setObjective(prefs.simpleCashObjective);
@@ -1800,6 +1926,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (cb) cb.checked = _allowAsym;
   }
   updateMethodAvailability();
+  updateMissionCoverageAvailability();
 
   // Load coverage rules and sites info in parallel
   try {

@@ -93,6 +93,11 @@ export interface EngineOpts {
   allowSym: boolean;
   allowAsym: boolean;
   allowAsymLight: boolean;
+  // Cash, missions obligatoires « Gagner » / « Perdre » (v7.19.0) : garder les résultats où la
+  // mission est validée quel que soit le résultat (« Mission garantie ») et / ou ceux où elle
+  // l'est selon le résultat, le reste étant remboursé (« Mission ou remboursé »). Absent = true.
+  allowMissionGuaranteed?: boolean;
+  allowMissionConditional?: boolean;
   // Boost (cash uniquement) : si boostPct > 0, le moteur ne produit que des cover sets
   // avec UNE issue boostée. L'issue doit être placée sur boostSite. Formule :
   // boostedOdds = 1 + (odds - 1) * (1 + boostPct/100) (boost sur le gain net).
@@ -174,6 +179,9 @@ export interface CoveringSetResult {
   rate: number;        // profit / mise principale (freebets ou cash selon betType)
   totalCash: number;   // total cash engagé (liability comprise)
   satisfiedMissions: string[]; // ids des missions satisfaites
+  // Cash avec une mission obligatoire « Gagner » ou « Perdre » : true si ces missions sont
+  // validées sur chaque issue (séquentiel : chaque déroulement), false sinon. Absent sinon.
+  missionGuaranteed?: boolean;
   profitNoBoost?: number; // profit équivalent sans le boost (mêmes mises) — pour comparaison
   rateNoBoost?: number;   // idem en taux
 }

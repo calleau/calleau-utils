@@ -1,6 +1,6 @@
 import type {
   BetSpec, EngineOpts, Cover, Leg, LegRef, LayInfo,
-  BetDetail, CoveringSetResult, AllResults, AmountConstraint, SeqTiming
+  BetDetail, CoveringSetResult, AllResults, AmountConstraint, SeqTiming, Mission
 } from './types';
 
 export const MIN_GAP_MS = 90 * 60 * 1000;
@@ -827,40 +827,36 @@ function patchLayBets(bets: BetDetail[], groupInfos: LegGroupInfo[]): void {
 
 // ===== MISSION CHECKING =====
 
+// Le pari remplit-il à lui seul la mission du site `site` ? Une mission se fait toujours en
+// cash (spécification) : les paris freebet ne comptent pas. Les Lay non plus : ils ne servent
+// qu'à couvrir (pas de mission sur un exchange, C3).
+function betMeetsMission(data: any, bet: BetDetail, site: string, mission: Mission): boolean {
+  if (bet.site !== site || bet.betType === 'fb' || bet.legs.some(l => l.betType === 'Lay')) return false;
+  if (bet.legs.length < (mission.nbCombinesMin || 1)) return false;
+  if (mission.coteMin > 0 && bet.odds < mission.coteMin) return false;
+  if (mission.coteMinParSelection > 0 && bet.legs.length > 1) {
+    for (const lg of bet.legs) {
+      const val = data[lg.eventKey]?.markets?.[lg.marketName]?.[lg.outcomeName]?.[bet.site];
+      const o = getBackOddsGross(val);
+      if (!o || o < mission.coteMinParSelection) return false;
+    }
+  }
+  const minAmount = mission.montant - AMOUNT_EPS;
+  if (mission.montantMode === 'mise_min') return bet.stake >= minAmount;
+  if (mission.montantMode === 'profit_net_min') return bet.stake * (bet.odds - 1) >= minAmount;
+  if (mission.montantMode === 'profit_brut') return bet.stake * bet.odds >= minAmount;
+  return false;
+}
+
 function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { satisfiedMissions: string[]; obligatoryOk: boolean } {
   const satisfiedMissions: string[] = [];
   let obligatoryOk = true;
 
   for (const [site, cfg] of Object.entries(opts.sites)) {
-    // Une mission se fait toujours en cash (spécification) : les paris freebet ne comptent pas.
-    // Les Lay non plus : ils ne servent qu'à couvrir (pas de mission sur un exchange, C3).
-    const siteBets = bets.filter(b => b.site === site && b.betType !== 'fb' && !b.legs.some(l => l.betType === 'Lay'));
-
     for (const mission of cfg.missions) {
-      const minLegs = mission.nbCombinesMin || 1;
-      const qualBets = siteBets.filter(b => b.legs.length >= minLegs);
       let ok = false;
-      for (const bet of qualBets) {
-        if (mission.coteMin > 0 && bet.odds < mission.coteMin) continue;
-        if (mission.coteMinParSelection > 0 && bet.legs.length > 1) {
-          let legOk = true;
-          for (const lg of bet.legs) {
-            const val = data[lg.eventKey]?.markets?.[lg.marketName]?.[lg.outcomeName]?.[bet.site];
-            const o = getBackOddsGross(val);
-            if (!o || o < mission.coteMinParSelection) { legOk = false; break; }
-          }
-          if (!legOk) continue;
-        }
-        let meetsAmount = false;
-        const minAmount = mission.montant - AMOUNT_EPS;
-        if (mission.montantMode === 'mise_min') {
-          meetsAmount = bet.stake >= minAmount;
-        } else if (mission.montantMode === 'profit_net_min') {
-          meetsAmount = bet.stake * (bet.odds - 1) >= minAmount;
-        } else if (mission.montantMode === 'profit_brut') {
-          meetsAmount = bet.stake * bet.odds >= minAmount;
-        }
-        if (meetsAmount) {
+      for (const bet of bets) {
+        if (betMeetsMission(data, bet, site, mission)) {
           ok = true;
           (bet.satisfiedMissions ||= []).push(mission.id);
         }
@@ -887,6 +883,74 @@ function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { sat
   }
 
   return { satisfiedMissions, obligatoryOk };
+}
+
+// ===== MISSION GARANTIE / MISSION OU REMBOURSÉ (v7.19.0) =====
+
+// Issues d'un résultat : pour chacune, les paris placés et ceux qui gagnent.
+//  - Simultané : une seule sélection du covering set gagne, jouée par un pari ou par plusieurs
+//    (même sélection répartie sur plusieurs sites) ; tous les paris sont placés.
+//  - Séquentiel : déroulements réels. La couverture de l'étape i (seqStep) n'est placée que si
+//    les sélections précédentes ont gagné ; si elle gagne, les combinés sont perdus et la suite
+//    n'est jamais placée. Si tout passe, un seul des combinés gagne (issues jouées multiples).
+interface Scenario { placed: BetDetail[]; won: BetDetail[] }
+
+function resultScenarios(r: CoveringSetResult): Scenario[] {
+  if (r.timing === 'simult') {
+    const groups = new Map<string, BetDetail[]>();
+    for (const b of r.bets) {
+      const k = b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*');
+      const g = groups.get(k);
+      if (g) g.push(b); else groups.set(k, [b]);
+    }
+    return [...groups.values()].map(won => ({ placed: r.bets, won }));
+  }
+  const combos = r.bets.filter(b => b.role === 'principal');
+  const covers = r.bets.filter(b => b.role === 'cover');
+  const out: Scenario[] = covers.map(c => ({
+    placed: [...combos, ...covers.filter(o => (o.seqStep ?? 0) <= (c.seqStep ?? 0))],
+    won: [c],
+  }));
+  for (const c of combos) out.push({ placed: r.bets, won: [c] });
+  return out;
+}
+
+// Missions obligatoires « Gagner » / « Perdre » validées sur chaque issue ? Gagner : un pari
+// gagnant de l'issue remplit la mission ; Perdre : un pari placé et perdant la remplit. Les
+// missions « Miser » sont validées dès que le pari est placé (toujours garanties). undefined :
+// pas de telle mission (Freebet, Miser, sans mission).
+function isMissionGuaranteed(data: any, r: CoveringSetResult, opts: EngineOpts): boolean | undefined {
+  if (opts.betType !== 'cash') return undefined;
+  const missions: { site: string; m: Mission }[] = [];
+  for (const [site, cfg] of Object.entries(opts.sites)) {
+    for (const m of cfg.missions) {
+      if (m.importance === 'obligatoire' && (m.objectif === 'gagner' || m.objectif === 'perdre')) missions.push({ site, m });
+    }
+  }
+  if (!missions.length) return undefined;
+  for (const sc of resultScenarios(r)) {
+    for (const { site, m } of missions) {
+      const pool = m.objectif === 'gagner' ? sc.won : sc.placed.filter(b => !sc.won.includes(b));
+      if (!pool.some(b => betMeetsMission(data, b, site, m))) return false;
+    }
+  }
+  return true;
+}
+
+// Étiquette chaque résultat (missionGuaranteed) et écarte les catégories non cochées.
+function filterMissionCoverage(data: any, results: AllResults, opts: EngineOpts): AllResults {
+  const keepG = opts.allowMissionGuaranteed !== false;
+  const keepC = opts.allowMissionConditional !== false;
+  const out: AllResults = [];
+  for (const r of results) {
+    const g = isMissionGuaranteed(data, r, opts);
+    if (g !== undefined) {
+      if (g ? !keepG : !keepC) continue;
+      r.missionGuaranteed = g;
+    }
+    out.push(r);
+  }
+  return out;
 }
 
 // ===== EVENT SCORING / SELECTION =====
@@ -2316,5 +2380,5 @@ export function compute(
   const seq = seqPrep ? computeSeq(data, opts, seqPrep, progress, shard) : [];
   progress.flush();
 
-  return simult.concat(seq).sort((a, b) => b.profit - a.profit);
+  return filterMissionCoverage(data, simult.concat(seq), opts).sort((a, b) => b.profit - a.profit);
 }

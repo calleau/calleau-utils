@@ -244,8 +244,20 @@ Une roue crantée à droite du libellé ouvre les durées des matchs utilisées 
 - "Séquentiel" "Simultané"
 - "Uni-site" "Multi-sites"
 - "Symétrique" "Asym. léger" "Asymétrique"
+- "Mission garantie" "Mission ou remboursé"
 
 Quand "Sélections par pari" ne contient que la valeur Simple, les méthodes "Séquentiel/Simultané" et "Symétrique/Asym. léger/Asymétrique" sont automatiquement désactivées (grisées) et forcées à "Simult. + Sym." uniquement, les valeurs précédemment cochées sont restaurées dès qu'une autre valeur est ajoutée dans "Sélections par pari".
+
+##### Mission garantie / Mission ou remboursé
+Disponible seulement en Cash avec l'objectif "Gagner" ou "Perdre" (mode avancé : l'objectif retenu des missions, porté par une mission obligatoire). Sinon (Freebet, "Miser") la paire est grisée et les deux cases cochées : en "Miser", placer le pari suffit, la mission est toujours remplie. Le choix est conservé (navigateur) et retrouvé quand la paire redevient disponible. Au moins une case reste cochée : décocher la dernière coche l'autre.
+- "Mission garantie" : quel que soit le résultat, la mission est validée. La perte est payée sur toutes les issues.
+- "Mission ou remboursé" : selon le résultat, la mission est validée ou non. Quand elle ne l'est pas, tout est remboursé (0 €) : la perte n'est que sur les issues qui valident la mission.
+
+Une mission est garantie si, sur chaque issue (en séquentiel, chaque déroulement réel), toutes les missions obligatoires "Gagner" / "Perdre" sont validées, avec les critères de la mission (sélections min., cotes min., montant) :
+- "Gagner" : un pari gagnant de l'issue remplit la mission. Une seule sélection gagnant par issue, cela revient à : tous les paris remplissent la mission (donc tous sur son site, en uni-site). Deux missions "Gagner" sur deux sites ne sont jamais garanties ensemble. En séquentiel uni-site, une couverture placée sur le site qui remplit la mission la valide aussi (pour 0 €).
+- "Perdre" : un pari perdant de l'issue remplit la mission. Il suffit de deux paris qui la remplissent : quand l'un gagne, l'autre perd. Ex. 1X2, 1 et X sur le site, 2 ailleurs : si 1 ou X gagne, 0 € et l'autre a perdu ; si 2 gagne, la perte est là et les deux ont perdu. Garantie, en multi-sites.
+
+Avec "Mission garantie" seule en "Gagner", un message sous le bouton Calculer signale qu'il faut l'uni-site (ou qu'aucun résultat n'est possible avec des missions "Gagner" sur plusieurs sites).
 
 ## Méthode de placement
 ### Timing
@@ -700,6 +712,9 @@ Affiche en € la perte totale du covering set
 Affiche le TRJ du covering set (en Freebet : le taux de conversion, profit / freebets utilisés, priorité 2 comprise). En Freebet, les résultats sont triés par taux ; la colonne Taux est triable.
 En Cash, les résultats sont triés par profit, et non par taux : le montant d'une mission étant fixé (ex. « Mise min. par pari »), le meilleur résultat est celui qui la remplit au moindre coût. Un meilleur taux demande souvent bien plus de couvertures, donc une perte plus grande (fichier du 13/11 : 93,3 % pour −0,84 € contre 96,2 % pour −4,70 €, même mission de 10 € sur VBET).
 Couleur : en Cash, vert à partir de 97 % (perte ≤ 3 %), orange à partir de 93 %, rouge en dessous ; en Freebet (taux de conversion), vert à partir de 75 %, orange à partir de 55 %.
+
+### Pills Mission garantie / Mission ou remboursé
+Quand "Mission garantie" et "Mission ou remboursé" sont toutes deux cochées (et disponibles), deux pills apparaissent au-dessus du tableau, sous la recherche. Chacune indique la plus faible perte de sa catégorie, calculée sur tous les résultats (sans les filtres de colonnes ni la recherche, pour un chiffre stable). Un clic l'active ou la désactive : activée, les covering sets de la catégorie sont dans la liste ; désactivée, ils n'y sont plus. Les deux sont actives après chaque calcul ; désactiver la dernière active réactive l'autre. Une catégorie sans résultat est grisée ("aucun résultat").
 
 ### Filtres par colonne
 Chaque colonne du tableau de résultats propose un filtre. Le filtre "Méthode" propose notamment les combinaisons :

@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.18.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.19.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -123,6 +123,7 @@ Tout ce qui influence le calcul passe par `EngineOpts` (`src/types.ts`), constru
 | `coteMax?` | Cote maximale, même périmètre (API uniquement). |
 | `seqTiming?` | Durées des matchs pour enchaîner les sélections du séquentiel ; absent : 90 min entre coups d'envoi. |
 | `allowSeq`, `allowSimult`, `allowUni`, `allowMulti`, `allowSym`, `allowAsymLight`, `allowAsym` | Méthodes cochées. |
+| `allowMissionGuaranteed?`, `allowMissionConditional?` | Cash, missions obligatoires Gagner / Perdre (v7.19.0) : garder les résultats « Mission garantie » et / ou « Mission ou remboursé » (cf. 4.3). Absent = `true`. L'interface envoie `true` aux deux quand la paire est grisée. |
 | `boostPct?`, `boostSite?` | Boost de cote (Cash) : seuls des résultats avec une issue boostée sur ce site sont produits. |
 
 ### Protocole Worker
@@ -233,10 +234,13 @@ compute(data, opts, onProgress, shard)
   ├─ total des combinaisons → une seule barre de progression
   ├─ computeSimult()       simples (tous les matchs) et combinés simultanés
   ├─ computeSeq()          combinés séquentiels
+  ├─ filterMissionCoverage()  étiquette missionGuaranteed, écarte la catégorie non cochée
   └─ résultats triés par profit (concat et non push(...) : plus de 100 000 résultats possibles)
 ```
 
-Chaque résultat (`CoveringSetResult`) décrit un covering set : méthode (`timing` seq / simult, `placement` uni / multi, `symmetry` sym / asym-light / asym), paris (`bets` : sélections, site, cote, mise, freebet ou cash, principal ou couverture, étape du séquentiel, liability d'un Lay), profit (signé), taux, cash engagé, missions satisfaites et, avec un boost, le profit sans boost.
+Chaque résultat (`CoveringSetResult`) décrit un covering set : méthode (`timing` seq / simult, `placement` uni / multi, `symmetry` sym / asym-light / asym), paris (`bets` : sélections, site, cote, mise, freebet ou cash, principal ou couverture, étape du séquentiel, liability d'un Lay), profit (signé), taux, cash engagé, missions satisfaites, `missionGuaranteed` et, avec un boost, le profit sans boost.
+
+**Mission garantie / Mission ou remboursé** (v7.19.0, `isMissionGuaranteed`) : en Cash avec une mission obligatoire d'objectif Gagner ou Perdre, chaque résultat reçoit `missionGuaranteed` (absent sinon). `resultScenarios` liste ses issues, chacune avec les paris placés et les paris gagnants : en simultané, une issue par sélection (paris de même sélection sur plusieurs sites regroupés), tous les paris placés ; en séquentiel, un déroulement par couverture (placés : combinés + couvertures des étapes ≤ la sienne) et un par combiné (tout placé, ce combiné seul gagnant). Garantie si, sur chaque issue, chaque mission est validée : Gagner, un pari gagnant la remplit ; Perdre, un pari placé perdant la remplit (`betMeetsMission`, mêmes critères que `checkAllMissions` : cash, pas un Lay, sélections min., cotes min., montant). Le classement se fait sur les critères réels des paris, pas sur leur rôle : une couverture séquentielle placée sur le site peut remplir une mission Gagner. Rien n'est calculé autrement : sans filtre, ce sont les mêmes résultats qu'avant, seulement étiquetés. Une mission « ou remboursé » a toujours une issue à 0 € (les paris figés de Gagner / Perdre rendent la mise totale).
 
 Règles transverses :
 - **Sites obligatoires** (`getObligatorySites`) : en Freebet, les sites en priorité 1 ; en Cash, les sites à mission obligatoire. En Freebet, un site à mission obligatoire sans priorité 1 reçoit au moins un pari cash (`getRequiredSites`).
@@ -314,6 +318,7 @@ Chaque calcul repart de zéro (pool de workers, cf. protocole Worker). Les résu
 - **Tableau** : 50 résultats par page (« Afficher plus »), une ligne par covering set (méthode, matchs, dates, marchés, paris, cash engagé, cotes, résultat, taux) ; le détail d'une ligne liste les paris (site, cote, mise, gain, missions) et les liens vers calc-couverture / couv-seq (`links.ts`).
 - **Tri** (`compareResults`) : colonnes Résultat, Date et Taux. Par défaut : taux décroissant en Freebet, profit décroissant en Cash (la mission au moindre coût).
 - **Filtres** : un filtre par colonne (numérique, dates ou ensemble de valeurs, dont la méthode), et une recherche par nom de match.
+- **Pills Mission garantie / Mission ou remboursé** (`renderMissionCoveragePills`, v7.19.0) : quand les deux cases sont cochées et disponibles au lancement du calcul (`_mcovPillsShown`), une pill par catégorie avec son meilleur résultat sur tous les résultats ; un clic l'active ou la désactive (`toggleMissionCoveragePill`, la dernière active ne peut pas l'être seule), filtre appliqué avant les filtres de colonnes. La disponibilité de la paire (`missionCoverageAvailable`) est remise à jour à chaque changement de paramètre (`resetResults`) et au chargement d'un JSON.
 - **Notes** sous le bouton Calculer : paramètres du mode avancé, matchs sans date écartés du séquentiel ; erreurs de montant ou de calcul.
 - **Debug** : le bouton « bug » télécharge l'état (cotes, `engineOpts`, règles, résultats), rejouable dans l'API ou par script.
 
@@ -415,7 +420,7 @@ npm run test:update   # régénère les instantanés après un changement voulu 
 
 Chaque scénario de `tests/scenarios.mjs` (Freebet P1, asymétriques en Freebet et en Cash, Cash Miser / Gagner / Perdre, boost, filtres de cote, sans mission, mode avancé, deux sites en priorité 1, priorité 2, deux bookmakers) est calculé une fois, puis vérifié de deux façons :
 
-- **Invariants**, vrais quel que soit le moteur : mises positives ; uni-site sur un site, multi-sites sur deux ou plus ; aucun combiné sur un exchange ; un Lay jamais principal ; missions obligatoires remplies ; cotes min., max. et min. par sélection respectées ; freebets en priorité 1 joués à 98 % ; un seul pari boosté ; séquentiel chronologique, couvertures selon le placement ; **résultat de chaque issue** (simultané) ou de chaque déroulement réel (séquentiel) conforme à l'objectif (égal partout en Freebet et en Miser ; 0 € sur une couverture gagnante en Gagner ; 0 € sur le combiné gagnant en Perdre), et profit affiché = pire cas ; calcul en 3 parts = calcul complet.
+- **Invariants**, vrais quel que soit le moteur : mises positives ; uni-site sur un site, multi-sites sur deux ou plus ; aucun combiné sur un exchange ; un Lay jamais principal ; missions obligatoires remplies ; cotes min., max. et min. par sélection respectées ; freebets en priorité 1 joués à 98 % ; un seul pari boosté ; séquentiel chronologique, couvertures selon le placement ; **résultat de chaque issue** (simultané) ou de chaque déroulement réel (séquentiel) conforme à l'objectif (égal partout en Freebet et en Miser ; 0 € sur une couverture gagnante en Gagner ; 0 € sur le combiné gagnant en Perdre), et profit affiché = pire cas ; calcul en 3 parts = calcul complet ; étiquette `missionGuaranteed` présente seulement avec une mission Gagner / Perdre, « ou remboursé » avec une issue à 0 €, « garantie » validée sur chaque issue (simultané, recalculé à part) ; en Gagner et en Perdre, chaque case seule ne garde que sa catégorie.
 - **Instantané** (`tests/snapshots/<scénario>.json`) : nombre de résultats, empreinte de tous les résultats et les 10 meilleurs en clair. Tout changement de résultat le fait échouer : s'il est voulu, `npm run test:update` puis vérifier le diff des instantanés avant de commiter.
 
 Les cotes de `tests/fixtures/` sont figées (fichiers de debug du 13/11/2026, VBET + PIWIx, et du 24/05/2026, Unibet ; un second bookmaker fictif est dérivé du second à graine fixe), avec leurs règles de couverture et durées des matchs : une modification de `assets/` ne change pas les tests. Pour ajouter un cas : un scénario dans `scenarios.mjs` (et au besoin un fichier dans `fixtures/`), puis `npm run test:update -- <nom>`.
