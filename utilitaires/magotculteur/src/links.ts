@@ -174,14 +174,30 @@ function calcCouvAnchor(r: CoveringSetResult, amountMode: AmountMode): { fixedId
   return { fixedIdx: firstPrincipal, fixedTotal: null };
 }
 
+// Boost d'un pari en % (gain net × (1 + boost %)), retrouvé à partir de la cote
+// boostée et de la cote avant boost. null si le pari n'est pas boosté.
+function boostPctOf(b: BetDetail): number | null {
+  if (!b.boosted || !b.oddsBase || b.oddsBase <= 1) return null;
+  const pct = ((b.odds - 1) / (b.oddsBase - 1) - 1) * 100;
+  return isFinite(pct) && pct > 0 ? Math.round(pct * 100) / 100 : null;
+}
+
+// Nombre au style français sans zéros inutiles au-delà de `min` décimales
+// ("20", "12,5", "3,885").
+function fmtNumFrTrim(n: number, max: number, min = 0): string {
+  let s = n.toFixed(max);
+  if (s.includes('.')) s = s.replace(/0+$/, '');
+  const dec = s.split('.')[1] ?? '';
+  if (dec.length < min) s = n.toFixed(min);
+  return s.replace(/\.$/, '').replace('.', ',');
+}
+
 // Intitulé de la colonne d'ajustement de calc-couverture selon les paris concernés.
 function adjustColLabel(bets: BetDetail[]): string {
   const fb = bets.some(b => b.betType === 'fb');
-  const boosted = bets.filter(b => b.boosted);
-  const pcts = [...new Set(boosted.map(b =>
-    b.oddsBase && b.oddsBase > 1 ? Math.round(((b.odds - 1) / (b.oddsBase - 1) - 1) * 100) : null))];
-  const boostLabel = pcts.length === 1 && pcts[0] != null ? `Boost +${pcts[0]} % sur le combiné` : 'Boost sur le combiné';
-  if (fb && boosted.length) return `Ajustement : freebet (mise non rendue) / ${boostLabel.toLowerCase()}`;
+  const boosted = bets.some(b => b.boosted);
+  const boostLabel = 'Combiné boosté : cote avant boost';
+  if (fb && boosted) return `Ajustement : freebet (mise non rendue) / ${boostLabel.toLowerCase()}`;
   return fb ? 'Freebet : mise non rendue' : boostLabel;
 }
 
@@ -199,12 +215,18 @@ function adjustColLabel(bets: BetDetail[]): string {
 // Une colonne de cotes par match (ordre chronologique), intitulée du nom du match
 // (option « Intitulés » de calc-couverture) : chaque sélection va dans
 // la colonne de son match, calc-couverture multipliant les colonnes et ignorant
-// les cases vides. Freebet et pari boosté combinés sur plusieurs matchs : leur
-// cote n'est pas le produit des cotes individuelles (mise freebet non rendue,
-// boost sur le gain du combiné entier), d'où une colonne d'ajustement en dernier,
-// remplie seulement sur leur ligne, avec le coefficient (4 décimales) qui ramène
-// le produit des colonnes à la cote à utiliser. Sur un seul match, la cote à
+// les cases vides. Freebet combiné sur plusieurs matchs : sa cote n'est pas le
+// produit des cotes individuelles (mise non rendue), d'où une colonne d'ajustement
+// en dernier, remplie seulement sur sa ligne, avec le coefficient (4 décimales) qui
+// ramène le produit des colonnes à la cote à utiliser. Sur un seul match, la cote à
 // utiliser va directement dans sa colonne.
+//
+// Pari boosté : option Boost de calc-couverture activée, cote avant boost et % de
+// boost dans la même case (calc-couverture applique 1 + (cote − 1) × (1 + boost %)).
+// Sur un seul match, dans la colonne du match. Combiné sur plusieurs matchs : le
+// boost porte sur le gain du combiné entier, que le produit de cases boostées une à
+// une ne donne pas ; la cote du combiné avant boost va donc dans la colonne
+// d'ajustement, avec le boost, et les colonnes des matchs restent vides sur sa ligne.
 export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string {
   if (!r.bets.length) return '';
   const { fixedIdx, fixedTotal } = calcCouvAnchor(r, ctx.amountMode);
@@ -212,29 +234,42 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
   const nEventCols = Math.max(1, eventCols.length);
   const colOf = (ek: string) => Math.max(0, eventCols.indexOf(ek));
 
-  // Globaux : activer commissions, détails, sites, labels d'issue.
-  const g = { cm: 1, d: 1, ds: 1, il: 1 };
+  // Globaux : activer commissions, détails, sites, labels d'issue (et boost si un pari l'est).
+  const boostPcts = r.bets.map(boostPctOf);
+  const g: any = { cm: 1, d: 1, ds: 1, il: 1 };
+  if (boostPcts.some(p => p != null)) g.b = 1;
 
-  // Cotes par colonne de match de chaque pari, et coefficient d'ajustement éventuel.
-  const plans = r.bets.map(b => {
+  // Cotes par colonne de match de chaque pari, et case d'ajustement éventuelle
+  // (adj : valeur écrite dans la colonne d'ajustement, adjDigits : ses décimales).
+  // oddsCol : colonne qui porte la commission et le boost (-1 = colonne d'ajustement).
+  const plans = r.bets.map((b, i) => {
     const cols = new Map<number, string>();
+    const firstCol = colOf(b.legs[0]?.eventKey ?? '');
+    const pct = boostPcts[i];
+    if (pct != null) {
+      const base = fmtNumFrTrim(b.oddsBase!, 4, 2);
+      if (new Set(b.legs.map(l => colOf(l.eventKey))).size <= 1) {
+        cols.set(firstCol, base);
+        return { cols, adj: null as string | null, oddsCol: firstCol };
+      }
+      return { cols, adj: base, oddsCol: -1 };
+    }
     // Freebet : la mise n'est pas rendue, le retour vaut stake × (cote − 1).
     const target = b.betType === 'fb' ? b.odds - 1 : b.odds;
-    const needsAdj = b.betType === 'fb' || !!b.boosted;
-    const firstCol = colOf(b.legs[0]?.eventKey ?? '');
+    const needsAdj = b.betType === 'fb';
     const legOdds = b.legs.map(l => (b.legs.length === 1 ? b.odds : getLegIndivOdds(ctx.data, l, b.site)));
     // Deux sélections du même match (cas théorique) : produit dans sa colonne.
     const byCol = new Map<number, number>();
     b.legs.forEach((l, k) => byCol.set(colOf(l.eventKey), (byCol.get(colOf(l.eventKey)) ?? 1) * (legOdds[k] ?? NaN)));
     if (legOdds.some(x => x == null) || (needsAdj && byCol.size <= 1)) {
       cols.set(firstCol, fmtNumFr(target));
-      return { cols, adj: null as number | null, firstCol };
+      return { cols, adj: null, oddsCol: firstCol };
     }
     for (const [col, val] of byCol) cols.set(col, fmtNumFr(val));
-    if (!needsAdj) return { cols, adj: null, firstCol };
+    if (!needsAdj) return { cols, adj: null, oddsCol: firstCol };
     // Produit des cotes telles qu'écrites (2 décimales), pour retomber pile sur la cible.
     const product = [...cols.values()].reduce((p, s) => p * Number(s.replace(',', '.')), 1);
-    return { cols, adj: product > 0 ? target / product : null, firstCol };
+    return { cols, adj: product > 0 ? fmtNumFr(target / product, 4) : null, oddsCol: firstCol };
   });
   const adjBets = r.bets.filter((_, i) => plans[i].adj != null);
   const adjCol = adjBets.length ? nEventCols : -1;
@@ -245,19 +280,25 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
     const commPct = extractCommissionPct(ctx.sitesInfo, b);
     const legsLabel = betLegsLabel(ctx.data, b);
     const typeLabel = isLay ? 'Lay' : b.betType === 'fb' ? 'Freebet' : 'Cash';
-    const realOdds = b.betType === 'fb' ? ` (cote réelle ${fmtNumFr(b.odds)})` : '';
+    const pct = boostPcts[i];
+    const realOdds = b.betType === 'fb' ? ` (cote réelle ${fmtNumFr(b.odds)})`
+      : pct != null ? ` (boost +${fmtNumFrTrim(pct, 2)} %, cote boostée ${fmtNumFr(b.odds)})` : '';
     const iss: any = { l: `${typeLabel} · ${legsLabel}${realOdds}` };
 
     const o: string[] = Array(nCols).fill('');
     const m: string[] = Array(nCols).fill('');
-    const { cols, adj, firstCol } = plans[i];
-    for (const [col, val] of cols) o[col] = val;
-    if (adj != null) o[adjCol] = fmtNumFr(adj, 4);
-    if (commPct > 0) m[firstCol] = fmtNumFr(commPct);
+    const bo: string[] = Array(nCols).fill('');
+    const { cols, adj, oddsCol } = plans[i];
+    const col = oddsCol < 0 ? adjCol : oddsCol;
+    for (const [c, val] of cols) o[c] = val;
+    if (adj != null) o[adjCol] = adj;
+    if (commPct > 0) m[col] = fmtNumFr(commPct);
+    if (pct != null) bo[col] = fmtNumFrTrim(pct, 2);
 
     const detail: any = { w: b.site, o };
     if (isLay) detail.t = 'l';
     if (m.some(x => x !== '')) detail.m = m;
+    if (bo.some(x => x !== '')) detail.b = bo;
     if (i === fixedIdx) {
       iss.f = 1;
       detail.s = fmtNumFr(b.stake);
