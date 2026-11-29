@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.16.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.17.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -215,7 +215,8 @@ Développement d'un côté : Back de ses paris + Lay des paris de son complémen
 
 Côté moteur (`getCoverSets`) :
 - les alternatives d'un même côté sont des façons équivalentes de jouer la même issue ; celles battues partout (une autre alternative du même type, cotée sur chacun de leurs sites à une cote ≥) sont écartées (`pruneDominatedAlts`). Sans perte, et cela évite l'explosion du produit cartésien (HT/FT : 2 marchés × 9 issues = 512 cover sets sinon) ;
-- les cover sets de plus de 4 issues (`MAX_SIDES_IN_COMBO`) ne servent qu'en simple match, pas en combiné (`getComboCoverSets`).
+- les cover sets de plus de 4 issues (`MAX_SIDES_IN_COMBO`) ne servent qu'en simple match, pas en combiné (`getComboCoverSets`) ;
+- ils sont calculés une fois par match et par calcul (v7.17.0) : cache par objet des cotes → objet des règles → match (`WeakMap`, libéré avec les données d'un calcul), ensembles gelés (`Object.freeze`) pour qu'aucun appelant ne les modifie.
 
 **Mi-temps / fin de match** : marchés `HT/FT` et `Combi_HT/FT` (myCombi Betclic), issues `1/1` … `2/2` (mi-temps / fin de match), équivalents issue par issue. Partition à 9 issues, et chaque issue contre son Lay.
 

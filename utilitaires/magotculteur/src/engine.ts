@@ -318,7 +318,7 @@ function pruneDominatedAlts(event: any, alts: LegRef[]): LegRef[] {
 // those bindings, including the anchor side itself (the anchor leg is added
 // directly). Cartesian product gives the covering sets; sorted (betType,market,
 // outcome) keys dedupe across anchors.
-function getCoverSets(data: any, eventKey: string, opts: EngineOpts): LegRef[][][] {
+function computeCoverSets(data: any, eventKey: string, opts: EngineOpts): LegRef[][][] {
   const event = data[eventKey];
   if (!event) return [];
   const sets: LegRef[][][] = [];
@@ -406,8 +406,42 @@ export interface AsymLightSplit {
 // would enumerate 2^k splits per set.
 const MAX_SIDES_IN_COMBO = 4;
 
+// Cache des covering sets (D4, v7.17.0) : ils ne dépendent que des cotes du match et des règles,
+// mais étaient recalculés à chaque combinaison de matchs (des milliers de fois par match). Clé :
+// objet des cotes → objet des règles → match ; un nouveau calcul (worker, API) reçoit des objets
+// neufs, l'ancien cache est libéré avec eux (WeakMap). Les ensembles sont gelés : un appelant qui
+// les modifierait lèverait une erreur au lieu de corrompre le cache.
+interface CoverSetsEntry { all: LegRef[][][]; combo: LegRef[][][] }
+const coverSetsCache = new WeakMap<object, WeakMap<object, Map<string, CoverSetsEntry>>>();
+
+function deepFreeze<T>(x: T): T {
+  if (x && typeof x === 'object' && !Object.isFrozen(x)) {
+    Object.freeze(x);
+    for (const v of Object.values(x as any)) deepFreeze(v);
+  }
+  return x;
+}
+
+function coverSetsEntry(data: any, eventKey: string, opts: EngineOpts): CoverSetsEntry {
+  let byRules = coverSetsCache.get(data);
+  if (!byRules) { byRules = new WeakMap(); coverSetsCache.set(data, byRules); }
+  let byEvent = byRules.get(opts.coverageRules);
+  if (!byEvent) { byEvent = new Map(); byRules.set(opts.coverageRules, byEvent); }
+  let e = byEvent.get(eventKey);
+  if (!e) {
+    const all = deepFreeze(computeCoverSets(data, eventKey, opts));
+    e = { all, combo: Object.freeze(all.filter(cs => cs.length <= MAX_SIDES_IN_COMBO)) as LegRef[][][] };
+    byEvent.set(eventKey, e);
+  }
+  return e;
+}
+
+function getCoverSets(data: any, eventKey: string, opts: EngineOpts): LegRef[][][] {
+  return coverSetsEntry(data, eventKey, opts).all;
+}
+
 function getComboCoverSets(data: any, eventKey: string, opts: EngineOpts): LegRef[][][] {
-  return getCoverSets(data, eventKey, opts).filter(cs => cs.length <= MAX_SIDES_IN_COMBO);
+  return coverSetsEntry(data, eventKey, opts).combo;
 }
 
 function getAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts): AsymLightSplit[] {
@@ -1692,23 +1726,21 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
       const coverSetsPerEvent = combo.map(ek => n === 1 ? getCoverSets(data, ek, opts) : getComboCoverSets(data, ek, opts));
       if (coverSetsPerEvent.some(s => !s.length)) return;
 
-      forEachCoverSetCombo(coverSetsPerEvent, chosen => {
+      // Symétrique (rien à construire s'il est décoché, D4).
+      if (opts.allowSym) forEachCoverSetCombo(coverSetsPerEvent, chosen => {
         const betsLegsArray = generateCoveringBets(chosen);
-
-        // Key identifying the covering set structure (markets + outcomes), indépendamment du site
+        const symResults = trySimultWithBoost(data, betsLegsArray, combo, 'sym', opts);
+        if (!symResults.length) return;
+        // Clé de la structure (marchés + issues), indépendamment du site : seulement s'il y a des
+        // résultats (la plupart des covering sets n'en donnent aucun, D4).
         const coverKey = betsLegsArray
           .map(group => group.map(l => l.marketName + ':' + l.outcomeName).sort().join('+'))
           .sort().join('||');
-
-        // Symmetric
-        if (opts.allowSym) {
-          const symResults = trySimultWithBoost(data, betsLegsArray, combo, 'sym', opts);
-          for (const r of symResults) {
-            const sitesKey = r.bets.map(b => b.site).join('+');
-            const key = comboKey + '|' + coverKey + '|sym|' + r.placement + '|' + sitesKey;
-            const prev = bestPerCombo.get(key);
-            if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
-          }
+        for (const r of symResults) {
+          const sitesKey = r.bets.map(b => b.site).join('+');
+          const key = comboKey + '|' + coverKey + '|sym|' + r.placement + '|' + sitesKey;
+          const prev = bestPerCombo.get(key);
+          if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
         }
       });
 
