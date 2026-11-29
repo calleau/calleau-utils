@@ -147,16 +147,38 @@ Analyse du code complet (v7.2.0) : `src/` (engine, app, links, worker, types), `
 
 ## 6. Questions ouvertes
 
-1. ~~**« Profit net min. »** (F8)~~ tranché en v7.7.0 (spécification) : profit de chaque pari du site principal (spécification), ou perte totale cible (comportement actuel en Cash) ?
-2. **Mode avancé** (F1, F2, F3) : le montant d'une mission doit-il fixer les mises ? Quel objectif et quelle cote min. appliquer quand plusieurs sites ont des missions ?
-3. **Plusieurs sites en priorité 1** (F5) : faut-il répartir les freebets site par site, pour viser 98 à 100 % de chaque freebet ?
-4. **Priorité 2** (F4, B11) : comment la jouer quand un site est déjà en priorité 1 ? Faut-il plafonner chaque site à son freebet disponible ?
-5. ~~**Séquentiel** (F11, F12)~~ fait en v7.8.0 et v7.9.0 : veux-tu les couvertures sur marchés à 3 issues, les couvertures combinées et les combinés de 4 ou 5 sélections ?
-6. ~~**Séquentiel Gagner / Perdre** (C1, C2)~~ tranché en v7.12.0 : déroulement réel : le profit affiché doit-il supposer toutes les couvertures placées d'avance, ou suivre le déroulement réel ?
-7. ~~**Asymétrique / Asym. léger** (F15, F16)~~ fait en v7.11.0 (vrai asymétrique, doublons supprimés) : faut-il les fusionner, ou implémenter le vrai asymétrique de la spécification ?
-8. ~~**Dédoublonnage** (F17)~~ tranché : toutes les variantes : un seul résultat par combinaison de matchs, ou toutes les variantes ?
-9. ~~**Écart de 90 min entre deux matchs** (F14)~~ fait en v7.10.0 (table par sport, personnalisable) : réglable, ou adapté au sport ?
-10. **Missions en Freebet** (F6, F7) : un pari freebet peut-il valider une mission ?
+Mise à jour le 29/11/2026 (v7.18.0).
+
+### 6.1 Encore ouvertes
+
+1. **Plafond du freebet** (B11). En Freebet, avec « Mise min. par pari », « Profit net min. » ou « Profit brut », le moteur relève les mises freebet jusqu'à ce que le montant soit atteint, au-delà du freebet disponible ([engine.ts:1065](src/engine.ts#L1065), et en séquentiel [engine.ts:2182](src/engine.ts#L2182)). Ce cas ne se présente qu'en mode simple : le mode avancé est toujours en « Mise totale ».
+   - Soit **plafonner** au freebet disponible : un résultat qui ne peut pas atteindre le montant avec ce freebet est écarté.
+   - Soit **garder** le relèvement, si ces modes servent à dire « chaque pari freebet doit faire au moins X € », quel que soit le total.
+2. **Freebet en mode avancé sans site en priorité 1** (reste de B10). Le montant vient bien des freebets en priorité 2, mais tous les paris sont alors traités comme des freebets, y compris sur des sites sans freebet ([engine.ts:1040](src/engine.ts#L1040)).
+   - Soit les **sites en priorité 2 jouent comme la priorité 1** quand il n'y en a aucune : freebet sur ces sites, cash ailleurs.
+   - Soit **pas de calcul**, avec un message : « Mettez au moins un site en priorité 1 ».
+3. **Priorité 2 en séquentiel, et avec plusieurs sites en priorité 1** (restes de F4 et F5). En simultané, une couverture peut passer en freebet sur un site en priorité 2 (F4). Ce n'est fait ni en séquentiel, ni quand plusieurs sites sont en priorité 1 (programme linéaire, F5) : la priorité 2 y reste en cash. Le séquentiel ne gère pas non plus plusieurs sites en priorité 1. Faut-il les ajouter ?
+4. **Volume de résultats avec plusieurs bookmakers.** Avec deux bookmakers et des combinés de 3, le calcul produit des millions de variantes et sature la mémoire. On garde toutes les variantes depuis F17, pour les filtres de Cotorico. Faut-il une limite, par exemple les N meilleures variantes par combinaison de matchs, ou un plafond global avec un message ? Ou est-ce un cas que tu ne rencontres pas ?
+
+### 6.2 Tranchées
+
+| # | Question | Décision | Version |
+|---|---|---|---|
+| F8 | « Profit net min. » : profit de chaque pari du site principal, ou perte totale cible ? | Profit de chaque pari du site principal (spécification). | v7.7.0 |
+| F1, F2, F3 | Mode avancé : le montant d'une mission fixe-t-il les mises ? Quel objectif, quelle cote min. avec plusieurs sites à missions ? | Chaque mission de référence fixe une contrainte de montant, la plus exigeante l'emporte ; objectif commun des missions, « Miser » s'ils diffèrent ; cote min. propre à chaque mission ; pas de boost. | v7.3.0 |
+| F5 | Plusieurs sites en priorité 1 : répartir les freebets site par site ? | Oui : chaque freebet joué en entier, une issue peut être répartie entre plusieurs sites (programme linéaire). | v7.6.0 |
+| F4 | Priorité 2 quand un site est en priorité 1 ? | Une couverture passe en freebet sur un site en priorité 2 si le taux de conversion global s'améliore (simultané ; reste : question 3). | v7.5.0 |
+| F6, F7 | Missions en Freebet : un pari freebet peut-il valider une mission ? | Non : seuls les paris cash valident une mission ; un site à mission obligatoire reçoit au moins un pari cash. | v7.6.1, v7.6.2 |
+| F11, F12 | Séquentiel : couvertures sur marchés à 3 issues, couvertures combinées, combinés de 4 ou 5 ? | Faits : une ou deux issues jouées, couvertures réparties, combinés de 2 à 5. | v7.8.0, v7.9.0 |
+| F14 | Écart entre deux matchs du séquentiel : réglable, ou adapté au sport ? | Durée par sport et par période, personnalisable (roue crantée). | v7.10.0 |
+| F15, F16 | Asymétrique / Asym. léger : fusionner, ou vrai asymétrique ? | Vrai asymétrique de la spécification ; l'ancien, doublon de l'asym. léger, supprimé. | v7.11.0 |
+| F17 | Dédoublonnage : un résultat par combinaison de matchs, ou toutes les variantes ? | Toutes les variantes (filtres de Cotorico). | v7.11.0 |
+| C1, C2 | Séquentiel Gagner / Perdre : couvertures toutes placées d'avance, ou déroulement réel ? | Déroulement réel. | v7.12.0 |
+| C3, C5 | Cote min. sur un Lay ? | Un Lay ne sert qu'à couvrir : ni cote min. / max., ni mission (pas de mission sur les exchanges). | v7.13.0 |
+| C4 | Cote nette ou brute pour les filtres ? | Cote brute partout ; pas de combiné sur un exchange. | v7.14.0 |
+| C7 | Trier par profit ou par taux en Cash ? | Par profit : la mission au moindre coût (pas de mission de volume). | — |
+| C8 | Écarter les matchs déjà commencés ? | Non : les données sont utilisées telles quelles, c'est à l'utilisateur de faire attention lors de l'extraction. | — |
+| C9 | Séquentiel avec uni-site et multi-sites cochés ? | Deux variantes séparées, jamais mélangées. | v7.16.0 |
 
 ---
 
@@ -166,4 +188,4 @@ Analyse du code complet (v7.2.0) : `src/` (engine, app, links, worker, types), `
 2. ~~**B1** : comparer les montants avec une petite tolérance.~~ Fait en v7.2.1.
 3. ~~**B2 et B3** : corrections simples, sans ambiguïté.~~ Fait en v7.2.2.
 4. ~~**B5, B6 et B9** : affichage.~~ Fait en v7.2.4.
-5. **Mode avancé** (~~B4~~ fait en v7.2.3, ~~F1 à F3~~ faits en v7.3.0, B10, B11, F4 à F7) : une fois les questions 1 à 4 tranchées.
+5. **Mode avancé** (~~B4~~ fait en v7.2.3, ~~F1 à F3~~ faits en v7.3.0, ~~F4 à F7~~ faits en v7.5.0 à v7.6.2) : reste B10 et B11, une fois les questions 1 et 2 de la section 6 tranchées.
