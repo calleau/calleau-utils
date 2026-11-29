@@ -210,8 +210,9 @@ function adjustColLabel(bets: BetDetail[]): string {
   return fb ? 'Freebet : mise non rendue' : boostLabel;
 }
 
-// Build a URL pointing to calc-couverture, avec une issue par bet, quel que
-// soit son rôle : un résultat peut contenir plusieurs principaux (freebets,
+// Build a URL pointing to calc-couverture, avec une issue par sélection (les paris
+// d'une même sélection sur plusieurs sites en sont les détails), quel que soit
+// leur rôle : un résultat peut contenir plusieurs principaux (freebets,
 // groupe obligatoire, ou tous les paris en cash simultané) et zéro cover.
 // Format : ?s=<LZString.compressToEncodedURIComponent(JSON)>.
 // Cf. utilitaires/calc-couverture/URL_STATE.md pour le schéma détaillé.
@@ -284,7 +285,7 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
   const adjCol = adjBets.length ? nEventCols : -1;
   const nCols = nEventCols + (adjBets.length ? 1 : 0);
 
-  const issues = r.bets.map((b, i) => {
+  const perBet = r.bets.map((b, i) => {
     const isLay = b.liability != null || b.legs[0]?.betType === 'Lay';
     const commPct = extractCommissionPct(ctx.sitesInfo, b);
     const legsLabel = betLegsLabel(ctx.data, b);
@@ -308,11 +309,29 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
     if (isLay) detail.t = 'l';
     if (m.some(x => x !== '')) detail.m = m;
     if (bo.some(x => x !== '')) detail.b = bo;
-    if (i === fixedIdx) {
+    return { key: b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*'), iss, detail, stake: b.stake, fixed: i === fixedIdx };
+  });
+
+  // Une issue par sélection : les paris d'une même sélection sur plusieurs sites (complément au
+  // meilleur site, freebets de plusieurs sites en priorité 1) en sont les détails, dans l'ordre
+  // du résultat. Issue fixe : tous ses détails gardent leur mise (calc-couverture les fige
+  // d'office). Autre issue à plusieurs détails : le premier (le pari principal) est figé à sa
+  // mise (« Fixe détail »), les suivants s'ajustent.
+  const groups = new Map<string, typeof perBet>();
+  for (const e of perBet) {
+    const g = groups.get(e.key);
+    if (g) g.push(e); else groups.set(e.key, [e]);
+  }
+  const issues = [...groups.values()].map(g => {
+    const iss = g[0].iss;
+    if (g.some(e => e.fixed)) {
       iss.f = 1;
-      detail.s = fmtNumFr(b.stake);
+      for (const e of g) e.detail.s = fmtNumFr(e.stake);
+    } else if (g.length > 1) {
+      g[0].detail.s = fmtNumFr(g[0].stake);
+      g[0].detail.x = 1;
     }
-    iss.dt = [detail];
+    iss.dt = g.map(e => e.detail);
     return iss;
   });
 

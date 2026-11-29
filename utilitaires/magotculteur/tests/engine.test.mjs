@@ -181,6 +181,28 @@ for (const s of scenarios) {
       });
     }
 
+    // Exemple du 29/11/2026 (v7.20.0) : PSG / Nul / Arsenal, Betclic 2,05 / 2,6 / 3,06,
+    // Unibet 2,06 / 2,6 / 3,02, PIWIx 2,4 / 2,8 / 3,08 (3 %).
+    if (s.name === 'cash-deux-missions') {
+      it('missions sur deux sites : Betclic sur le Nul, Unibet sur Arsenal', () => {
+        // Avant v7.20.0 : aucun résultat (Arsenal toujours placé sur Betclic, mieux coté).
+        const best = results[0];
+        const on = (site, issue) => best.bets.some(b => b.site === site && b.role === 'principal' && b.legs[0].outcomeName === issue);
+        assert.ok(on('Betclic', 'X') && on('Unibet', '2'), `meilleur résultat : ${signature(best)}`);
+        assert.ok(best.profit > -3.6 && best.profit < -3.58, `profit ${best.profit}`);
+      });
+    }
+    if (s.name === 'cash-complement') {
+      it('complément : Betclic Nul au minimum (5 €), le reste sur PIWIx', () => {
+        const best = results[0];
+        const nul = best.bets.filter(b => b.legs[0].outcomeName === 'X');
+        assert.deepEqual(nul.map(b => b.site), ['Betclic', 'PIWIx'], signature(best));
+        assert.ok(close(nul[0].stake, 5), `mise Betclic ${nul[0].stake}`);
+        // Sans complément : -3,60 € (Betclic Nul × 5,88 €).
+        assert.ok(best.profit > -3.53 && best.profit < -3.51, `profit ${best.profit}`);
+      });
+    }
+
     it('identique à l\'instantané', () => {
       const snap = readSnapshot(s.name);
       assert.ok(snap, `pas d'instantané : lancer « npm run test:update -- ${s.name} »`);

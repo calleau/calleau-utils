@@ -52,11 +52,12 @@ Réponse :
 ```
 
 - Freebet avec plusieurs sites en priorité 1 (`freebetPriority: 1`) : chaque freebet est joué en entier, quel que soit `amountMode` ; une issue peut avoir plusieurs paris (freebet sur plusieurs de ces sites, complément en cash).
+- Cash sans boost, simultané (v7.20.0) : une issue peut aussi avoir deux paris, le principal au minimum de sa mission sur le site obligatoire et un complément (`role: "cover"`, même sélection) sur un site secondaire mieux coté. Avec plusieurs sites à mission obligatoire, chacun est essayé sur chaque issue.
 - `amountMode: "profit_net_min"` : le gain net (mise × (cote − 1)) de chaque pari du site principal atteint `amount`, le plus petit fixe les mises (depuis v7.7.0 ; avant, perte totale égale au montant en cash).
 - `rate` : en freebet, taux de conversion = `profit` / freebets utilisés (priorité 1, et priorité 2 si des couvertures passent en freebet sur un site en priorité 2).
 - `total` : nombre de résultats trouvés, avant `minProfit` et `limit` (après `allowMissionGuaranteed` / `allowMissionConditional`).
 - `missionGuaranteed` (v7.19.0) : seulement en Cash avec une mission obligatoire « gagner » / « perdre ». `true` : la mission est validée quel que soit le résultat ; `false` : validée selon le résultat, sinon tout est remboursé (0 €).
-- `links.calcCouverture` : une colonne de cotes par match, chaque sélection dans la colonne de son match. Pour un freebet ou un pari boosté combiné sur plusieurs matchs, une dernière colonne « Freebet : mise non rendue » / « Boost +X % sur le combiné » porte, sur sa seule ligne, le coefficient qui ramène le produit des colonnes à la cote à utiliser (cote − 1 pour un freebet, cote boostée).
+- `links.calcCouverture` : une colonne de cotes par match, chaque sélection dans la colonne de son match. Une issue par sélection, ses paris sur plusieurs sites en détails (v7.20.0). Pour un freebet ou un pari boosté combiné sur plusieurs matchs, une dernière colonne « Freebet : mise non rendue » / « Boost +X % sur le combiné » porte, sur sa seule ligne, le coefficient qui ramène le produit des colonnes à la cote à utiliser (cote − 1 pour un freebet, cote boostée).
 - `links.couvSeq` : seulement pour les couvertures séquentielles multi-matchs (comme dans l'interface).
 
 Erreurs : `{ "error": "…" }` avec le code 400 (requête invalide), 401 (jeton), 404, 413 (corps trop gros) ou 500.

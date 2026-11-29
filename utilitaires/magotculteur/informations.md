@@ -299,6 +299,9 @@ En séquentiel, les couvertures sont alors toutes sur le site du combiné.
 
 #### Multi-sites
 Les paris du covering set sont placés sur au moins deux sites différents. Il doit toujours y avoir au moins un pari sur chaque site considérés comme obligatoires.
+Avec plusieurs sites obligatoires, chacun est essayé sur chaque issue (et pas seulement le mieux coté) : une mission Unibet à cote 3 minimum peut ainsi prendre Arsenal à 3,02 même si Betclic y est à 3,06, Betclic faisant sa mission sur une autre issue.
+
+**Complément au meilleur site** (Cash, simultané) : un pari principal n'est misé sur son site obligatoire qu'au minimum que demande sa mission (mise min., profit net min. ou profit brut) ; ce qu'il faudrait miser en plus sur cette issue va sur un site secondaire mieux coté. Ex. mission Betclic, mise min. 5 € : Nul Betclic 2,60 × 5 € + Nul PIWIx 2,80 × 0,84 € plutôt que Nul Betclic × 5,88 €. Le complément n'est proposé que s'il fait gagner au moins 1 centime, jamais en mise totale ni avec un boost. En uni-site, le résultat tout sur le site est gardé et sa variante avec complément s'y ajoute, en multi-sites (case Multi-sites cochée).
 En séquentiel, les couvertures sont alors toutes sur d'autres sites que celui du combiné. Avec Uni-site et Multi-sites cochés, chaque combiné séquentiel est proposé dans les deux variantes, jamais avec un mélange des deux.
 
 ### Symetrie

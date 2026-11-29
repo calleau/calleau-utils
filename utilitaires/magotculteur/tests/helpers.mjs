@@ -11,6 +11,7 @@ const fixtureCache = new Map();
 export function fixture(name) {
   if (!fixtureCache.has(name)) {
     if (name === 'deux-bookmakers') fixtureCache.set(name, twoBookmakers());
+    else if (name === 'missions-croisees') fixtureCache.set(name, crossMissions());
     else fixtureCache.set(name, JSON.parse(readFileSync(here(`./fixtures/${name}.json`), 'utf8')));
   }
   return fixtureCache.get(name);
@@ -30,6 +31,28 @@ function twoBookmakers() {
     o.Autre = Math.round(Math.max(1.01, b * (0.96 + 0.08 * rnd())) * 100) / 100;
   }
   return j;
+}
+
+// Un match, trois sites (exemple du 29/11/2026) : Betclic et Unibet (bookmakers), PIWIx (exchange,
+// Back seul, 3 % de commission). Règles de couverture et durées figées du fichier VBET + PIWIx.
+// Sert les missions sur deux sites obligatoires et le complément au meilleur site (v7.20.0).
+function crossMissions() {
+  const base = fixture('vbet-piwix-2026-11-13');
+  const px = o => ({ Back: { odds: o, odds_net: Math.round((1 + (o - 1) * 0.97) * 1000) / 1000 } });
+  return {
+    coverageRules: base.coverageRules, seqTiming: base.seqTiming,
+    data: {
+      'PSG vs Arsenal_2026-12-10T20:00': {
+        sport: 'Foot', dateTime: '2026-12-10T20:00:00.000Z', competition: 'Ligue des champions',
+        opponents: { 1: 'PSG', 2: 'Arsenal' },
+        markets: { '1X2': {
+          1: { Betclic: 2.05, Unibet: 2.06, PIWIx: px(2.4) },
+          X: { Betclic: 2.6, Unibet: 2.6, PIWIx: px(2.8) },
+          2: { Betclic: 3.06, Unibet: 3.02, PIWIx: px(3.08) },
+        } },
+      },
+    },
+  };
 }
 
 // Réglages du moteur : valeurs par défaut de l'interface, surchargées par le scénario.

@@ -9,6 +9,9 @@ const TOP_SEQ = 50;
 // Tolérance (€) des contrôles de montant des missions : une mise calée exactement sur
 // le montant peut retomber juste en dessous par arrondi flottant (10 → 9,999999999999998).
 const AMOUNT_EPS = 1e-6;
+// Simultané multi-sites : répartitions des paris entre sites essayées au plus par ensemble de
+// couverture avec plusieurs sites obligatoires (au-delà, le meilleur site obligatoire par pari).
+const MAX_SITE_ASSIGNMENTS = 1024;
 
 // Cote affichée au-dessus de la cote max (EngineOpts.coteMax), si elle est renseignée.
 function aboveCoteMax(odds: number, opts: EngineOpts): boolean {
@@ -1036,6 +1039,122 @@ function getTopEvents(data: any, opts: EngineOpts): string[] {
 // ===== SIMULT COMPUTATION =====
 
 // Build a CoveringSetResult for a simultaneous covering set with explicit site per group
+// ===== COMPLÉMENT AU MEILLEUR SITE (Cash, v7.20.0) =====
+
+interface SplitAlt { site: string; info: LegGroupInfo; stake: number }
+interface SplitResult { stakes: number[]; alts: (SplitAlt | null)[]; profit: number; rate: number }
+
+// Un pari principal misé au-delà du minimum que demande sa mission n'a besoin que de ce minimum
+// sur le site obligatoire ; le reste de la mise de l'issue rapporte plus sur un site non
+// obligatoire mieux coté (ex. Betclic Nul 2,60 × 5 € + PIWIx Nul 2,80 pour compléter, plutôt
+// que Betclic Nul × 5,88 €). Mêmes objectifs que makeSimultResult, recalculés par programme
+// linéaire avec, par issue, le pari principal (≥ son minimum) et son complément :
+//   - issues « fixes » (couvertures en Gagner, principaux en Perdre) : retour = total misé (0 €) ;
+//   - autres issues (toutes en Miser) : même résultat P, maximisé ;
+//   - total misé au plus celui du calcul sans complément (borne le programme si P > 0).
+// Minimum d'un pari principal : la plus exigeante des contraintes de montant qui le visent (mise
+// min., profit net min. = mise × (cote − 1), profit brut = mise × cote). Mise totale : pas de
+// complément (la contrainte porte sur tous les paris). null : pas de complément utile
+// (pas de surplus, pas de site mieux coté, gain < SPLIT_MIN_GAIN).
+const SPLIT_MIN_GAIN = 0.01;
+
+function splitSurplus(
+  data: any,
+  betsLegsArray: LegRef[][],
+  sitePerGroup: string[],
+  groupInfos: LegGroupInfo[],
+  odds: number[],
+  stakes0: number[],
+  profit0: number,
+  isPrincipal: boolean[],
+  fixedIdxs: number[] | null,
+  obligSites: Set<string>,
+  opts: EngineOpts,
+): SplitResult | null {
+  const n = betsLegsArray.length;
+  const constraints = amountConstraints(opts);
+  if (constraints.some(c => c.mode === 'mise_totale')) return null;
+
+  const minStake = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    if (!isPrincipal[i]) continue;
+    for (const c of constraints) {
+      if (c.site && c.site !== sitePerGroup[i]) continue;
+      const m = c.mode === 'mise_min_par_pari' ? c.amount
+        : c.mode === 'profit_net_min' ? c.amount / (odds[i] - 1)
+        : c.amount / odds[i]; // profit_brut
+      if (m > minStake[i]) minStake[i] = m;
+    }
+  }
+
+  // Complément possible : pari principal avec un minimum et un surplus, site non obligatoire
+  // mieux coté (cote nette) pour la même sélection.
+  const cand: ({ site: string; info: LegGroupInfo } | null)[] = new Array(n).fill(null);
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    if (!isPrincipal[i] || groupInfos[i].isLay || !(minStake[i] > 0) || stakes0[i] - minStake[i] < SPLIT_MIN_GAIN) continue;
+    let best: { site: string; info: LegGroupInfo } | null = null;
+    for (const s of Object.keys(opts.sites)) {
+      if (obligSites.has(s) || s === sitePerGroup[i]) continue;
+      const info = legGroupInfo(data, betsLegsArray[i], s);
+      if (!info || info.isLay || info.effOdds <= odds[i] * (1 + 1e-9)) continue;
+      if (!best || info.effOdds > best.info.effOdds) best = { site: s, info };
+    }
+    if (best) { cand[i] = best; any = true; }
+  }
+  if (!any) return null;
+
+  // Variables : x'_i = mise du pari i − son minimum, y_i = complément, P = Pp − Pn.
+  let nv = n;
+  const yIdx = cand.map(c => (c ? nv++ : -1));
+  const iPp = nv++, iPn = nv++;
+  const sumL = minStake.reduce((s, v) => s + v, 0);
+  const S0 = stakes0.reduce((s, v) => s + v, 0);
+  const rows: LPRow[] = [];
+  for (let i = 0; i < n; i++) {
+    // Issue i : retour − total misé = P (ou 0 pour une issue fixe).
+    const coef = new Array<number>(nv).fill(0);
+    for (let j = 0; j < n; j++) {
+      coef[j] = -1;
+      if (yIdx[j] >= 0) coef[yIdx[j]] = -1;
+    }
+    coef[i] += odds[i];
+    if (yIdx[i] >= 0) coef[yIdx[i]] += cand[i]!.info.effOdds;
+    if (fixedIdxs === null || !fixedIdxs.includes(i)) { coef[iPp] = -1; coef[iPn] = 1; }
+    let rhs = sumL - odds[i] * minStake[i];
+    if (rhs < 0) { for (let j = 0; j < nv; j++) coef[j] = -coef[j]; rhs = -rhs; }
+    rows.push({ coef, rhs, eq: true });
+  }
+  const cap = new Array<number>(nv).fill(0);
+  for (let j = 0; j < nv; j++) if (j !== iPp && j !== iPn) cap[j] = 1;
+  rows.push({ coef: cap, rhs: Math.max(0, S0 - sumL), eq: false });
+  const c = new Array<number>(nv).fill(0);
+  c[iPp] = 1; c[iPn] = -1;
+
+  const x = solveLP(c, rows);
+  if (!x) return null;
+  const profit = x[iPp] - x[iPn];
+  if (!(profit >= profit0 + SPLIT_MIN_GAIN)) return null;
+
+  const stakes = minStake.map((m, i) => m + x[i]);
+  const alts: (SplitAlt | null)[] = cand.map((cd, i) => {
+    const y = cd ? x[yIdx[i]] : 0;
+    return cd && y > 1e-9 * Math.max(1, S0) ? { ...cd, stake: y } : null;
+  });
+  if (!alts.some(a => a)) return null;
+  // Taux comme sans complément (1 / Σ 1/cote), avec la cote équivalente de chaque issue :
+  // retour / mise de l'issue.
+  let inv = 0;
+  for (let i = 0; i < n; i++) {
+    const a = alts[i];
+    const st = stakes[i] + (a ? a.stake : 0);
+    const ret = stakes[i] * odds[i] + (a ? a.stake * a.info.effOdds : 0);
+    if (!(st > 0) || !(ret > 0)) return null;
+    inv += st / ret;
+  }
+  return { stakes, alts, profit, rate: 1 / inv };
+}
+
 function makeSimultResult(
   data: any,
   betsLegsArray: LegRef[][],
@@ -1046,6 +1165,8 @@ function makeSimultResult(
   boostedIdx: number | null = null,
   // Freebet : pari d'un site en priorité 1 joué en cash (mission de ce site, cf. fin de fonction)
   forcedCashIdx: number | null = null,
+  // Cash : complément d'un pari principal sur un autre site mieux coté (cf. splitSurplus)
+  allowSplit = false,
 ): CoveringSetResult | null {
   const n = betsLegsArray.length;
   const sitePerGroupIn = sitePerGroup;
@@ -1334,10 +1455,22 @@ function makeSimultResult(
     }
     if (!isFinite(scale) || scale <= 0) return null;
 
-    const stakes = baseStakes.map(s => s * scale);
+    let stakes = baseStakes.map(s => s * scale);
     profit = (dutchK - 1) * scale; // loss sur l'outcome où un groupe dutched gagne
-    totalCash = stakes.reduce((s, v) => s + v, 0);
 
+    // Complément au meilleur site (v7.20.0) : un pari principal misé au-delà du minimum de
+    // mission n'y garde que ce minimum, le reste va sur un site non obligatoire mieux coté.
+    const split = allowSplit && boostedIdx == null && obligSites.size > 0 && principalIdxs.length > 0
+      ? splitSurplus(data, betsLegsArray, sitePerGroup, groupInfos, oddsPerGroup, stakes, profit,
+          isObligGroup, fixedIdxs, obligSites, opts)
+      : null;
+    if (split) {
+      stakes = split.stakes;
+      profit = split.profit;
+      rate = split.rate;
+    }
+
+    const betInfos: LegGroupInfo[] = [];
     for (let i = 0; i < n; i++) {
       const dispBase = groupInfos[i].displayOdds;
       const isBoosted = i === boostedIdx;
@@ -1351,12 +1484,22 @@ function makeSimultResult(
         role: isObligGroup[i] ? 'principal' : 'cover',
         ...(isBoosted ? { boosted: true, oddsBase: dispBase } : {}),
       });
+      betInfos.push(groupInfos[i]);
+      // Complément juste après son pari principal (même sélection, regroupés par issue).
+      const alt = split?.alts[i];
+      if (alt) {
+        bets.push({ legs: betsLegsArray[i], site: alt.site, odds: alt.info.displayOdds, stake: alt.stake, betType: 'cash', role: 'cover' });
+        betInfos.push(alt.info);
+      }
     }
-    patchLayBets(bets, groupInfos);
+    patchLayBets(bets, betInfos);
     totalCash = bets.reduce((s, b) => s + (b.liability ?? b.stake), 0);
   }
 
   const { satisfiedMissions, obligatoryOk } = checkAllMissions(data, bets, opts);
+  // Complément qui fait passer un pari sous le montant de sa mission (montant de la mission
+  // supérieur à la contrainte de montant) : le calcul sans complément.
+  if (!obligatoryOk && bets.length > n) return makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroupIn, opts, boostedIdx, forcedCashIdx, false);
   if (!obligatoryOk) {
     // Freebet, mission obligatoire non remplie sur un site en priorité 1 : ses paris y sont
     // tous en freebet, qui ne compte pas pour une mission. Variantes avec un de ces paris joué
@@ -1373,7 +1516,7 @@ function makeSimultResult(
     return best;
   }
 
-  const uniqueSites = new Set(sitePerGroup);
+  const uniqueSites = new Set(bets.map(b => b.site));
   const placement: 'uni' | 'multi' = uniqueSites.size === 1 ? 'uni' : 'multi';
 
   // Comparatif "sans boost" : rejoue le même cover set sans boost pour avoir profit/rate
@@ -1699,6 +1842,11 @@ function trySimult(
       const sitePerGroup = betsLegsArray.map(() => site);
       const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx);
       if (r) results.push(r);
+      // Variante multi-sites : les paris principaux complétés sur un site mieux coté (Cash).
+      if (r && opts.allowMulti && opts.betType === 'cash') {
+        const rs = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, true);
+        if (rs && rs.bets.length > r.bets.length) results.push(rs);
+      }
     }
   }
 
@@ -1730,32 +1878,55 @@ function trySimult(
           if (!sitePerGroup.includes(os)) { obligOk = false; break; }
         }
         if (obligOk) {
-          const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx);
+          const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, true);
           if (r) results.push(r);
         }
       }
     }
 
-    // Exhaustive 2^n multi-site assignments: try all combinations of (obligatory/non-obligatory)
-    // per group, generating e.g. [B,B,P], [B,P,B], [P,B,B] in addition to [B,P,P].
-    // Guards: skip if no non-oblig site can bet any group (e.g. exchange can't do multi-leg
-    // combined bets), and cap n≤8 to avoid 2^n explosion on large multi-event covers.
+    // Répartitions exhaustives : chaque pari sur le meilleur site non obligatoire ou sur un site
+    // obligatoire, e.g. [B,B,P], [B,P,B], [P,B,B] en plus de [B,P,P]. Avec plusieurs sites
+    // obligatoires, chacun est essayé sur chaque pari (v7.20.0) : avant, seul le mieux coté
+    // l'était, d'où aucun résultat quand une mission ne peut se faire que sur une issue où un
+    // autre site obligatoire est mieux coté (Betclic 3,06 / Unibet 3,02, mission Unibet à 3).
+    // Garde-fous : rien si aucun site non obligatoire ne peut prendre un pari (exchange et
+    // combinés), n ≤ 8, et au-delà de MAX_SITE_ASSIGNMENTS répartitions, le seul meilleur site
+    // obligatoire par pari (2^n, comportement d'avant).
     if (obligSites.length >= 1) {
       const n = betsLegsArray.length;
       const nonObligSites = allSites.filter(s => !obligSites.includes(s));
-      const obligChoice: (string | null)[] = betsLegsArray.map(legRefs =>
-        bestSiteForGroup(legRefs, obligSites)?.site ?? null
+      let obligChoices: string[][] = betsLegsArray.map(legRefs =>
+        obligSites.map(os => bestSiteForGroup(legRefs, [os])?.site).filter((s): s is string => !!s)
       );
+      const nAssign = obligChoices.reduce((p, c) => p * (c.length + 1), 1);
+      if (nAssign > MAX_SITE_ASSIGNMENTS) {
+        obligChoices = betsLegsArray.map(legRefs => {
+          const best = bestSiteForGroup(legRefs, obligSites);
+          return best ? [best.site] : [];
+        });
+      }
       const nonObligChoice: (string | null)[] = betsLegsArray.map(legRefs =>
         bestSiteForGroup(legRefs, nonObligSites.length > 0 ? nonObligSites : allSites)?.site ?? null
       );
 
       if (n <= 8 && nonObligChoice.some(c => c !== null)) {
-        for (let mask = 1; mask < (1 << n); mask++) {
+        // Compteur en base mixte, chiffre i = choix du pari i (0 : site non obligatoire,
+        // k : k-ième site obligatoire). Un seul site obligatoire : mêmes répartitions, dans le
+        // même ordre, que le masque binaire d'avant.
+        const radix = obligChoices.map(c => c.length + 1);
+        const digits = new Array(n).fill(0);
+        const next = () => {
+          for (let i = 0; i < n; i++) {
+            if (++digits[i] < radix[i]) return true;
+            digits[i] = 0;
+          }
+          return false;
+        };
+        while (next()) {
           const assignment: string[] = [];
           let valid = true;
           for (let i = 0; i < n; i++) {
-            const choice = ((mask >> i) & 1) ? obligChoice[i] : nonObligChoice[i];
+            const choice = digits[i] > 0 ? obligChoices[i][digits[i] - 1] : nonObligChoice[i];
             if (!choice) { valid = false; break; }
             assignment.push(choice);
           }
@@ -1764,7 +1935,7 @@ function trySimult(
           if (obligSites.some(os => !assignment.includes(os))) continue;
           const withReq = withRequired(assignment);
           if (!withReq) continue;
-          const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, withReq, opts, boostedIdx);
+          const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, withReq, opts, boostedIdx, null, true);
           if (r) results.push(r);
         }
       }
