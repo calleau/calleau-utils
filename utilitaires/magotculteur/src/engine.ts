@@ -444,31 +444,114 @@ function getComboCoverSets(data: any, eventKey: string, opts: EngineOpts): LegRe
   return coverSetsEntry(data, eventKey, opts).combo;
 }
 
-function getAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts): AsymLightSplit[] {
-  const out: AsymLightSplit[] = [];
+// Note rapide d'un pari (meilleure cote tous sites) pour la présélection de l'asym. léger. null =
+// pari inutilisable : pas coté, ou sous la cote min. sur les sites obligatoires sans autre site
+// pour le prendre en couverture (comme le rejet de makeSimultResult). Un Lay n'est pas soumis à la
+// cote min. (C3). c = part de mise par unité de retour (freebet : 1/(o − 1), cash : 1/o).
+interface ScoreCtx { sites: string[]; obligSet: Set<string> }
+interface GroupScore { c: number; o: number }
+
+function groupScore(ctx: ScoreCtx, data: any, legs: LegRef[], opts: EngineOpts): GroupScore | null {
+  let bestO = 0;
+  let bestOblig = 0;
+  let hasNonOblig = false;
+  for (const s of ctx.sites) {
+    const o = legGroupOdds(data, legs, s);
+    if (!o) continue;
+    if (o > bestO) bestO = o;
+    if (ctx.obligSet.has(s)) {
+      if (o > bestOblig) bestOblig = o;
+    } else {
+      hasNonOblig = true;
+    }
+  }
+  if (bestO <= 1) return null;
+  const isLayGroup = legs.some(l => l.betType === 'Lay');
+  if (!isLayGroup && opts.coteMin > 0 && ctx.obligSet.size > 0 && bestOblig < opts.coteMin && !hasNonOblig) return null;
+  if (!isLayGroup && opts.coteMin > 0 && ctx.obligSet.size === 0 && bestO < opts.coteMin) return null;
+  return { c: opts.betType === 'fb' ? 1 / (bestO - 1) : 1 / bestO, o: bestO };
+}
+
+// Note d'un ensemble de paris à partir de Σ c, de la plus haute et de la plus basse cote. Plus
+// haut = meilleur ; en cash, estimation de profit / montant selon le mode de montant, pour classer
+// comme le tri final (avec « mise min. par pari », un taux plus bas peut perdre moins).
+function finishScore(invSum: number, maxO: number, minO: number, opts: EngineOpts): number | null {
+  if (invSum <= 0) return null;
+  const rate = 1 / invSum;
+  if (opts.betType === 'fb') return rate;
+  // Cash, stakes_i = rate/o_i par unité de mise totale → profit/amount selon amountMode.
+  if (opts.amountMode === 'mise_min_par_pari') return (rate - 1) * maxO / rate;
+  if (opts.amountMode === 'profit_brut') return (rate - 1) / rate;
+  // profit_net_min : gain net de chaque pari rate × (o − 1) / o, le plus petit (cote la plus basse) fixe l'échelle.
+  if (opts.amountMode === 'profit_net_min') return (rate - 1) * minO / (rate * (minO - 1));
+  return rate - 1; // mise_totale
+}
+
+// Asym. léger, présélection (D6, v7.18.0) : chaque découpage (match ancre, ensemble de l'ancre,
+// sous-ensemble K de ses issues combinées, ensembles des autres matchs) est noté sans construire
+// ses paris. Ses paris ne sont que des issues de l'ancre en simple ou une issue de l'ancre
+// combinée avec un croisement des autres matchs : leurs notes sont calculées une fois, puis
+// additionnées dans l'ordre de buildAsymLightLegs (simples, puis combinés), donc notes identiques
+// au bit près à celles des paris construits. Seuls les découpages retenus sont construits
+// (asymLightSplitOf, buildAsymLightLegs).
+interface ScoredAsymLight {
+  anchorIdx: number; anchorCs: LegRef[][]; subset: number[]; otherCs: LegRef[][][]; score: number;
+}
+
+function scoreAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts): ScoredAsymLight[] {
+  const out: ScoredAsymLight[] = [];
   const csPerEvent = eventKeys.map(ek => getComboCoverSets(data, ek, opts));
   if (csPerEvent.some(s => !s.length)) return out;
+  const sites = Object.keys(opts.sites).length > 0 ? Object.keys(opts.sites) : collectSites(data);
+  if (!sites.length) return out;
+  const ctx: ScoreCtx = { sites, obligSet: new Set(getObligatorySites(opts)) };
 
   for (let anchorIdx = 0; anchorIdx < eventKeys.length; anchorIdx++) {
-    const anchorCoverSets = csPerEvent[anchorIdx];
     const otherCoverSetLists = eventKeys.map((_, i) => csPerEvent[i]).filter((_, i) => i !== anchorIdx);
-    for (const anchorCs of anchorCoverSets) {
+    const others: { cs: LegRef[][][]; crossed: LegRef[][] }[] = [];
+    forEachCoverSetCombo(otherCoverSetLists, cs => others.push({ cs, crossed: generateCoveringBets(cs) }));
+
+    for (const anchorCs of csPerEvent[anchorIdx]) {
       const k = anchorCs.length;
       if (k < 2) continue;
+      const single = anchorCs.map(side => groupScore(ctx, data, side, opts));
+      // combined[i][j] : notes des paris de l'issue i combinée avec les croisements de others[j].
+      const combined = anchorCs.map(side => others.map(oc => oc.crossed.map(cross => groupScore(ctx, data, [...side, ...cross], opts))));
       const sideIdxs = anchorCs.map((_, i) => i);
       for (let K = 1; K <= k - 1; K++) {
-        forEachCombo(sideIdxs, K, (subset) => {
-          const subsetSet = new Set(subset);
-          const comboSides = subset.map(i => anchorCs[i]);
-          const singleSides = anchorCs.filter((_, i) => !subsetSet.has(i));
-          forEachCoverSetCombo(otherCoverSetLists, (otherCs) => {
-            out.push({ anchorIdx, comboSides, singleSides, otherCoverSets: otherCs });
-          });
+        forEachCombo(sideIdxs, K, subset => {
+          const inSub = sideIdxs.map(i => subset.includes(i));
+          for (let j = 0; j < others.length; j++) {
+            let inv = 0, maxO = 0, minO = Infinity, ok = true;
+            const add = (g: GroupScore | null) => {
+              if (!g) { ok = false; return; }
+              inv += g.c;
+              if (g.o > maxO) maxO = g.o;
+              if (g.o < minO) minO = g.o;
+            };
+            for (let i = 0; i < k && ok; i++) if (!inSub[i]) add(single[i]);
+            for (const i of subset) {
+              if (!ok) break;
+              for (const g of combined[i][j]) { add(g); if (!ok) break; }
+            }
+            if (!ok) continue;
+            const score = finishScore(inv, maxO, minO, opts);
+            if (score !== null) out.push({ anchorIdx, anchorCs, subset, otherCs: others[j].cs, score });
+          }
         });
       }
     }
   }
   return out;
+}
+
+function asymLightSplitOf(sc: ScoredAsymLight): AsymLightSplit {
+  return {
+    anchorIdx: sc.anchorIdx,
+    comboSides: sc.subset.map(i => sc.anchorCs[i]),
+    singleSides: sc.anchorCs.filter((_, i) => !sc.subset.includes(i)),
+    otherCoverSets: sc.otherCs,
+  };
 }
 
 // Build the legs array (first singles, then combined groups) from an asym-light split
@@ -572,55 +655,6 @@ function getAsymStructures(data: any, eventKeys: string[], opts: EngineOpts): As
   return out;
 }
 
-// Cheap best-odds score for a legs array (uni-site approximation, dutching équilibré).
-// Higher = better; null = split unusable. In cash the score estimates profit/amount for
-// the active amountMode, so the pre-selection ranks splits like the final profit sort:
-// with mise_min_par_pari a lower rate can still lose less when odds are more balanced.
-function scoreLegsArray(data: any, legsArray: LegRef[][], opts: EngineOpts): number | null {
-  const sites = Object.keys(opts.sites).length > 0 ? Object.keys(opts.sites) : collectSites(data);
-  if (!sites.length) return null;
-  const obligSet = new Set(getObligatorySites(opts));
-  let invSum = 0;
-  let maxO = 0;
-  let minO = Infinity;
-  for (const legs of legsArray) {
-    let bestO = 0;
-    let bestOblig = 0;
-    let hasNonOblig = false;
-    for (const s of sites) {
-      const o = legGroupOdds(data, legs, s);
-      if (!o) continue;
-      if (o > bestO) bestO = o;
-      if (obligSet.has(s)) {
-        if (o > bestOblig) bestOblig = o;
-      } else {
-        hasNonOblig = true;
-      }
-    }
-    if (bestO <= 1) return null;
-    // Mirror makeSimultResult's coteMin check: it rejects groups placed on an obligatory
-    // site whose displayOdds < coteMin. If no obligatory site meets coteMin AND no
-    // non-obligatory site offers this group as a cover fallback, the split has no valid
-    // placement — drop it so it doesn't waste MAX_ASYMLIGHT slots on unusable candidates.
-    // Un Lay n'est pas soumis à la cote min. (C3).
-    const isLayGroup = legs.some(l => l.betType === 'Lay');
-    if (!isLayGroup && opts.coteMin > 0 && obligSet.size > 0 && bestOblig < opts.coteMin && !hasNonOblig) return null;
-    if (!isLayGroup && opts.coteMin > 0 && obligSet.size === 0 && bestO < opts.coteMin) return null;
-    invSum += opts.betType === 'fb' ? 1 / (bestO - 1) : 1 / bestO;
-    if (bestO > maxO) maxO = bestO;
-    if (bestO < minO) minO = bestO;
-  }
-  if (invSum <= 0) return null;
-  const rate = 1 / invSum;
-  if (opts.betType === 'fb') return rate;
-  // Cash, stakes_i = rate/o_i par unité de mise totale → profit/amount selon amountMode.
-  if (opts.amountMode === 'mise_min_par_pari') return (rate - 1) * maxO / rate;
-  if (opts.amountMode === 'profit_brut') return (rate - 1) / rate;
-  // profit_net_min : gain net de chaque pari rate × (o − 1) / o, le plus petit (cote la plus basse) fixe l'échelle.
-  if (opts.amountMode === 'profit_net_min') return (rate - 1) * minO / (rate * (minO - 1));
-  return rate - 1; // mise_totale
-}
-
 // ===== UTILITY COMBINATORICS =====
 
 function forEachCombo<T>(arr: T[], k: number, fn: (combo: T[]) => void) {
@@ -722,10 +756,13 @@ export interface LegGroupInfo {
   layInfo: LayInfo | null;
 }
 
+// Appelée des millions de fois (D6) : boucles simples, sans allocation hors du résultat.
 function legGroupInfo(data: any, legRefs: LegRef[], site: string): LegGroupInfo | null {
-  const layCount = legRefs.filter(l => l.betType === 'Lay').length;
-  if (layCount > 0 && legRefs.length > 1) return null; // no combined Lay, no mixed Back+Lay
-  if (layCount === 1) {
+  const n = legRefs.length;
+  let hasLay = false;
+  for (let i = 0; i < n; i++) if (legRefs[i].betType === 'Lay') { hasLay = true; break; }
+  if (hasLay && n > 1) return null; // no combined Lay, no mixed Back+Lay
+  if (hasLay) {
     const { eventKey, marketName, outcomeName } = legRefs[0];
     const val = data[eventKey]?.markets?.[marketName]?.[outcomeName]?.[site];
     if (val == null) return null;
@@ -742,19 +779,25 @@ function legGroupInfo(data: any, legRefs: LegRef[], site: string): LegGroupInfo 
   // paris des sites obligatoires), toujours sur la cote brute (affichée) (C4, v7.14.0).
   let combined = 1;
   let combinedGross = 1;
-  for (const { eventKey, marketName, outcomeName } of legRefs) {
-    const oddsMap = data[eventKey]?.markets?.[marketName]?.[outcomeName];
+  for (let i = 0; i < n; i++) {
+    const l = legRefs[i];
+    const oddsMap = data[l.eventKey]?.markets?.[l.marketName]?.[l.outcomeName];
     if (!oddsMap) return null;
     const val = oddsMap[site];
     if (val == null) return null;
-    if (legRefs.length > 1 && isExchange(val)) return null;
-    const o = getBackOdds(val);
+    let o: number | null, oGross: number;
+    if (typeof val === 'number') { o = val; oGross = val; } // bookmaker : cote seule (cas courant)
+    else {
+      if (n > 1 && isExchange(val)) return null;
+      o = getBackOdds(val);
+      if (!o) return null;
+      oGross = getBackOddsGross(val) ?? o;
+    }
     if (!o || o <= 1) return null;
-    const oGross = getBackOddsGross(val) ?? o;
     combined *= o;
     combinedGross *= oGross;
   }
-  if (legRefs.length > 1) {
+  if (n > 1) {
     combined = roundCombo(combined);
     combinedGross = roundCombo(combinedGross);
   }
@@ -1757,18 +1800,14 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
         }
       }
 
-      // Asym-light (only for multi-match): enumerate splits, score cheaply, keep top-M
+      // Asym-light (only for multi-match): score every split cheaply, build and compute the top-M
       if (opts.allowAsymLight && n > 1) {
         const MAX_ASYMLIGHT = 20;
-        const allSplits = getAsymLightSplits(data, combo, opts);
-        const scored: Array<{ s: AsymLightSplit; legs: LegRef[][]; score: number }> = [];
-        for (const s of allSplits) {
-          const legs = buildAsymLightLegs(s);
-          const score = scoreLegsArray(data, legs, opts);
-          if (score !== null) scored.push({ s, legs, score });
-        }
+        const scored = scoreAsymLightSplits(data, combo, opts);
         scored.sort((a, b) => b.score - a.score);
-        for (const { s, legs } of scored.slice(0, MAX_ASYMLIGHT)) {
+        for (const sc of scored.slice(0, MAX_ASYMLIGHT)) {
+          const s = asymLightSplitOf(sc);
+          const legs = buildAsymLightLegs(s);
           const anchorKey = combo[s.anchorIdx];
           const orderedKeys = [anchorKey, ...combo.filter((_, i) => i !== s.anchorIdx)];
           const alCoverKey = legs

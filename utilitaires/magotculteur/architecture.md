@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.17.1. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.18.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -255,7 +255,7 @@ Tous les paris d'un covering set sont placés en même temps.
 | Méthode | Construction |
 |---|---|
 | **Symétrique** (`sym`) | Produit cartésien des covering sets des N matchs (`forEachCoverSetCombo`, `generateCoveringBets`) : 3 × 3 = 9 combinés pour deux 1X2. |
-| **Asym. léger** (`asym-light`, `getAsymLightSplits`) | Un match ancre : K de ses issues combinées avec le produit symétrique des autres matchs, les autres issues de l'ancre en simples. Score rapide (`scoreLegsArray`), les 20 meilleurs découpages calculés. |
+| **Asym. léger** (`asym-light`, `scoreAsymLightSplits`) | Un match ancre : K de ses issues combinées avec le produit symétrique des autres matchs, les autres issues de l'ancre en simples. Tous les découpages reçoivent une note rapide (meilleures cotes, mode de montant), sans construire leurs paris (v7.18.0) : les notes des paris élémentaires (issue de l'ancre seule, ou combinée avec un croisement des autres matchs) sont calculées une fois puis additionnées dans le même ordre, donc identiques. Seuls les 20 meilleurs découpages sont construits (`buildAsymLightLegs`) et calculés. |
 | **Asymétrique** (`asym`, `getAsymStructures`, v7.11.0) | Un match ancre : chaque issue seule ou combinée avec son propre ensemble de couverture des autres matchs, au moins deux issues combinées avec des ensembles différents (sinon c'est un asym. léger ou un symétrique). Pour chaque autre match, ses meilleurs ensembles (4 à 2 matchs, 2 au-delà) ; pour chaque issue, ses 3 meilleures combinaisons et le simple ; les 20 structures au meilleur score sont calculées. |
 
 **Placement** (`trySimult`) : les répartitions des paris d'un covering set entre les sites.
@@ -409,11 +409,11 @@ Variables d'environnement, Docker et déploiement : `api/README.md`.
 
 ```bash
 cd utilitaires/magotculteur/
-npm test              # bundle le moteur (tests/build.mjs) puis lance node --test (≈ 40 s)
+npm test              # bundle le moteur (tests/build.mjs) puis lance node --test (≈ 20 s)
 npm run test:update   # régénère les instantanés après un changement voulu des résultats
 ```
 
-Chaque scénario de `tests/scenarios.mjs` (Freebet P1, asymétriques, Cash Miser / Gagner / Perdre, boost, filtres de cote, sans mission, mode avancé, deux sites en priorité 1, priorité 2, deux bookmakers) est calculé une fois, puis vérifié de deux façons :
+Chaque scénario de `tests/scenarios.mjs` (Freebet P1, asymétriques en Freebet et en Cash, Cash Miser / Gagner / Perdre, boost, filtres de cote, sans mission, mode avancé, deux sites en priorité 1, priorité 2, deux bookmakers) est calculé une fois, puis vérifié de deux façons :
 
 - **Invariants**, vrais quel que soit le moteur : mises positives ; uni-site sur un site, multi-sites sur deux ou plus ; aucun combiné sur un exchange ; un Lay jamais principal ; missions obligatoires remplies ; cotes min., max. et min. par sélection respectées ; freebets en priorité 1 joués à 98 % ; un seul pari boosté ; séquentiel chronologique, couvertures selon le placement ; **résultat de chaque issue** (simultané) ou de chaque déroulement réel (séquentiel) conforme à l'objectif (égal partout en Freebet et en Miser ; 0 € sur une couverture gagnante en Gagner ; 0 € sur le combiné gagnant en Perdre), et profit affiché = pire cas ; calcul en 3 parts = calcul complet.
 - **Instantané** (`tests/snapshots/<scénario>.json`) : nombre de résultats, empreinte de tous les résultats et les 10 meilleurs en clair. Tout changement de résultat le fait échouer : s'il est voulu, `npm run test:update` puis vérifier le diff des instantanés avant de commiter.

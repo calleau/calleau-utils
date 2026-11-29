@@ -16,6 +16,11 @@ export const scenarios = [
     doc: 'Freebet, combinés de 2, symétrique + asym. léger + asymétrique',
     opts: fx => opts(fx, { betType: 'fb', allowedNLegs: [2], allowSeq: false, allowAsym: true, allowAsymLight: true, sites: { PIWIx: site(), VBET: site({ freebetAmount: 10, freebetPriority: 1 }) } }),
   },
+  {
+    name: 'cash-asym', fixture: vp,
+    doc: 'Cash, profit net min. 5 €, cote min. 1,3, combinés de 2, symétrique + asym. léger + asymétrique',
+    opts: fx => opts(fx, { allowedNLegs: [2], allowSeq: false, allowAsym: true, allowAsymLight: true, amountMode: 'profit_net_min', amount: 5, coteMin: 1.3, sites: { PIWIx: site(), VBET: site({ missions: [mission()] }) } }),
+  },
   ...['miser', 'gagner', 'perdre'].map(obj => ({
     name: `cash-${obj}`, fixture: vp,
     doc: `Cash « ${obj} », mission VBET mise min. 10 €, simples et combinés de 2-3`,
