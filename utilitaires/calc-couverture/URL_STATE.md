@@ -49,6 +49,7 @@ Tous les champs sont **optionnels**. La présence d'une clé signifie « non-dé
 | `cm` | `1` | `0` | Commissions activées |
 | `cv` | string | `"3,00"` | Valeur par défaut de commission Lay (utilisée à la création de cellules Lay). Format français (virgule). |
 | `b` | `1` | `0` | Boost activé |
+| `fb` | `1` | `0` | Freebet activé (bouton FB par détail Back) |
 | `d` | `1` | `0` | Détails issues activés (affichage colonne Cote totale détaillée + profit par détail) |
 | `fg` | `1` | `0` | Bouton « + Gain fixe » visible |
 | `il` | `1` | `0` | Option « Intitulés » activée : ligne d'intitulé au-dessus des issues + en-têtes de colonnes éditables |
@@ -93,6 +94,7 @@ Trois types, discriminés par `t` :
 | Clé | Type | Défaut | Description |
 |-----|------|--------|-------------|
 | `t` | `"l"` | `"b"` | Type. Omis pour Back. |
+| `fb` | `1` | `0` | Détail en freebet (cote totale − 1). Pris en compte seulement en Back et si `g.fb=1`, mais conservé tel quel sinon. |
 | `w` | string | `""` | Site (contenteditable). Tronqué à 200 chars. La détection de pill se fait automatiquement côté calc (substring insensible à la casse contre `KNOWN_SITES`). |
 | `o` | array<string> | tous `""` | Cotes brutes par colonne (format français `"2,80"`). Longueur = `c.n`. Omis si toutes vides. |
 | `m` | array<string> | tous `""` | Commissions en % par colonne. Longueur = `c.n`. Omis si toutes vides. |

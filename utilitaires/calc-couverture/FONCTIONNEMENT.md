@@ -1,6 +1,6 @@
 # Fonctionnement — Calculatrice couverture
 
-Guide d'utilisation et de compréhension de la calculatrice de couverture (version de référence : **v3.7.0**).
+Guide d'utilisation et de compréhension de la calculatrice de couverture (version de référence : **v3.8.0**).
 
 Ce document explique **ce que fait l'outil et comment il raisonne**. Pour l'implémentation (DOM, pipeline JS, CSS), voir [ARCHITECTURE.md](ARCHITECTURE.md). Pour le format des liens partageables `?s=…`, voir [URL_STATE.md](URL_STATE.md).
 
@@ -35,6 +35,7 @@ Tout est recalculé en direct à chaque saisie.
 | **Lay** | Pari « contre » sur un exchange. La **Mise** est le gain potentiel (mise du parieur d'en face), l'**Engagement** est ce qu'on risque : `mise × (cote − 1)`. |
 | **Commission** | Pourcentage prélevé sur les gains (typiquement exchange, 3 % par défaut). |
 | **Boost** | Bonification bookmaker qui augmente le gain net d'un Back de x %. |
+| **Freebet** | Back joué avec un pari gratuit : la mise n'est pas rendue, la cote totale du détail est diminuée de 1. |
 | **Gain fixe** | Montant fixe (positif ou négatif) encaissé si l'issue passe, sans mise ni cote (bonus, pénalité…). |
 | **TRJ** | Taux de retour : part de l'argent investi qui revient en moyenne. 100 % = aucune perte. |
 
@@ -49,7 +50,7 @@ N° │ Type │ Site │ Cote A..N │ Cote totale │ Mises │ Profit │ �
 | Colonne | Contenu |
 |---|---|
 | **N°** | Numéro de l'issue. La dernière ligne, **Total**, résume le calculateur. |
-| **Type** | Bouton bascule **+ Back** / **− Lay**. |
+| **Type** | Bouton bascule **+ Back** / **− Lay**. Avec l'option Freebet, un bouton **FB** à côté des Back les passe en freebet. |
 | **Site** | Nom du site (option « Site par détail »). Les sites connus (Betclic, Winamax, Unibet, Piwix, bet365…) prennent automatiquement leur couleur. |
 | **Cote A, B…** | Cote brute du détail pour chaque sélection. Avec l'option « Intitulés », la lettre de l'en-tête devient un texte personnalisable. Sous la cote : champs **Com.** (si Commissions actives) et **Boost** (si Boost actif). |
 | **Cote totale** | Produit des cotes. Avec commissions ou en Lay, affiche une mini-grille **Brut / Net** et l'équivalent Back d'un Lay. Sur la ligne Total : le **TRJ**. |
@@ -151,6 +152,7 @@ En bas de page. Elles s'appliquent à **tous les calculateurs** et sont mémoris
 | **Site par détail** | Affiche la colonne Site, avec couleur automatique des sites connus. |
 | **Lier issues** | Ajoute un bouton 🔗 sur chaque mise et un champ « Total des mises liées » sous le calculateur. Voir ci-dessous. |
 | **Répartition de la perte** | Coefficient p en % (§5). |
+| **Freebet** | Affiche un bouton **FB** dans la colonne Type de chaque détail Back (§9). |
 | **Boost** | Affiche les champs Boost sous les cotes (§9). |
 | **Commissions** | Affiche les champs Com. sous les cotes, avec une valeur par défaut pour les Lay (3 %). Les Back démarrent à 0. |
 
@@ -174,6 +176,7 @@ Pour chaque sélection de cote `o`, avec commission `c` et boost `b` (en fractio
 - **Lay** : si le Lay gagne, on encaisse `mise × (1 − c)` et on récupère son engagement `mise × (o − 1)`. Le boost ne s'applique pas aux Lay.
 - **Équivalent Back d'un Lay** : `(o − c) / (o − 1)` — c'est la cote nette comparable à un Back, affichée dans « Cote totale ».
 - **Combinés** : les cotes (brutes et nettes) des colonnes se multiplient.
+- **Freebet** (bouton FB enfoncé, Back uniquement) : une fois le produit calculé, on retire **1** à la cote totale brute et nette (ex. 3,00 → 2,00). C'est la seule modification : la mise reste comptée dans le total investi comme pour un Back normal. Le bouton est masqué sur un Lay, et l'état FB est alors ignoré.
 
 ---
 

@@ -98,7 +98,8 @@ Le calcul est monolithique, en passes successives sur le même tableau `issues` 
 
 1. **Collecte** : parcourt le DOM, construit `issues[].details[]` avec, pour chaque détail :
    - `oddsTotal` (produit des cotes brutes), `oddsTotalNet` (avec commissions), `layNetWinFactor = Π(1-c)`, `layReturnFactor = layNetWinFactor + (oddsTotal − 1)`
-   - `stake`, `engagement`, `isLay`, `isFixedGain`, `isFixedDetail`
+   - `stake`, `engagement`, `isLay`, `isFreebet`, `isFixedGain`, `isFixedDetail`
+   - Freebet (`data-freebet="1"` sur la cellule Type, Back uniquement, classe `with-freebet`) : `oddsTotal −= 1` et `oddsTotalNet −= 1` après le produit des colonnes. Tout le reste du pipeline est inchangé.
 2. **Affichage Cote totale** : grille Brut/Net × Back/Lay selon présence de commissions et type.
 3. **Bootstrap mise par défaut** : si la fixed issue n'a qu'un détail valide sans mise, on injecte 10€.
 4. **Calcul `issue.effectiveOddsNet`** : cote nette équivalente pour l'issue (gère Lay via `layReturnFactor / (oddsTotal − 1)`, multi-détails via `returnIfWin / sumInvested`).
@@ -141,6 +142,7 @@ Quatre toggles dans la section `.global-settings`, tous persistés en `localStor
 |---|---|
 | `commissionEnabled` / `commissionDefault` | Active les inputs Com. ; valeur par défaut pour les Lay (Back reste à 0). |
 | `lossDistEnabled` / `lossDistDefault` | Active l'interpolation `target = (1−p)·K + p·S` (p ∈ [0,1]). |
+| `freebetEnabled` | Classe `with-freebet` : bouton `.fb-toggle` dans la cellule Type (masqué en Lay via CSS), état `data-freebet="1"` + `aria-pressed` posés par `setFreebet`. |
 | `detailsEnabled` | Affiche/masque la décomposition Cote totale + Profit par détail. |
 | `fixedGainEnabled` | Affiche le bouton "+ Gain fixe" dans `addDetailCell`. |
 | `linkEnabled` | « Lier issues » : bouton de lien (`.js-link-toggle`, état `data-linked="1"` sur la cellule Mise) + ligne `.link-amount-row` (montant total des mises liées) sous les boutons de la card. Classe `with-link` sur `.sb-grid`, `link-active` quand le lien pilote le calcul. |

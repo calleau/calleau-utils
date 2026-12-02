@@ -967,6 +967,32 @@
 	border-color: var(--color-accent-600);
 }
 
+/* ===== Freebet ===== */
+/* Bouton FB dans la cellule Type : visible seulement si le paramètre global est
+   actif et que le détail est en Back. Enfoncé (aria-pressed) = cote totale − 1. */
+.fb-toggle {
+	display: none;
+	height: 32px;
+	padding: 0 8px;
+	place-items: center;
+	border: 1px solid var(--color-divider);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--color-muted);
+	font-weight: 600;
+	font-size: 12px;
+	cursor: pointer;
+	transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.sb-grid.with-freebet .fb-toggle { display: grid; }
+.sb-grid.with-freebet .type-toggle[data-mode="lay"] ~ .fb-toggle { display: none; }
+.fb-toggle:hover { border-color: var(--c-primary); color: var(--c-primary); }
+.fb-toggle[aria-pressed="true"] {
+	background: var(--color-accent-100);
+	color: var(--color-accent-700);
+	border-color: var(--color-accent-600);
+}
+
 /* Montant cible des mises liées, sous la ligne de boutons de la card */
 .link-amount-row {
 	display: flex;

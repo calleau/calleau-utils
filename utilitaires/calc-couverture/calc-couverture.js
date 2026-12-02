@@ -168,8 +168,16 @@ function buildTypeCell(issueId, detailId) {
 					<span class="type-face type-face-lay">− Lay</span>
 				</span>
 			</button>
+			<button type="button" class="fb-toggle" aria-pressed="false" title="Freebet : cote totale − 1">FB</button>
 		</div>
 	`);
+}
+
+/* Freebet : état porté par data-freebet="1" sur la cellule Type (survit à la
+   duplication via outerHTML). Ne s'applique qu'aux Back, option globale active. */
+function setFreebet($typeCell, on) {
+	$typeCell.attr("data-freebet", on ? "1" : null);
+	$typeCell.find(".fb-toggle").attr("aria-pressed", on ? "true" : "false");
 }
 
 /* Cellule "Site" — champ contenteditable pour annoter le site du détail (utile
@@ -807,6 +815,7 @@ function initCalculator($card, opts = {}) {
 		recomputing = true;
 		const commissionEnabled = $grid.hasClass("with-commission");
 		const boostEnabled = $grid.hasClass("with-boost");
+		const freebetEnabled = $grid.hasClass("with-freebet");
 
 		const issues = [];
 		$grid.find("[data-issuelabel]").each(function () {
@@ -851,6 +860,14 @@ function initCalculator($card, opts = {}) {
 				});
 				const layReturnFactor = layNetWinFactor + (oddsTotal - 1);
 
+				// Freebet (Back uniquement) : la mise n'est pas rendue → on retire
+				// simplement 1 à la cote totale, brute et nette. Rien d'autre ne change.
+				const isFreebet = freebetEnabled && !isLay && $typeCell.attr("data-freebet") === "1";
+				if (isFreebet && hasValue) {
+					oddsTotal -= 1;
+					oddsTotalNet -= 1;
+				}
+
 				const $stakeCell = $grid.find(`[data-stake][data-issueid="${issueId}"][data-detailid="${detailId}"]`);
 				const $stakeInput = $stakeCell.find(".back-stake input").first();
 				const $liabInput = $stakeCell.find(".liability input").first();
@@ -864,7 +881,7 @@ function initCalculator($card, opts = {}) {
 				const $profitCell = $grid.find(`[data-profit][data-issueid="${issueId}"][data-detailid="${detailId}"]`);
 
 				details.push({
-					detailId, isLay, isFixedGain: false, hasValue, oddsTotal, oddsTotalNet,
+					detailId, isLay, isFreebet, isFixedGain: false, hasValue, oddsTotal, oddsTotalNet,
 					layNetWinFactor, layReturnFactor,
 					stake: stakeVal, engagement: engagementVal,
 					fixedGainValue: 0,
@@ -1644,6 +1661,12 @@ function initCalculator($card, opts = {}) {
 		recomputeAll(true);
 	});
 
+	$grid.on("click", ".fb-toggle", function () {
+		const $typeCell = $(this).closest("[data-type]");
+		setFreebet($typeCell, $typeCell.attr("data-freebet") !== "1");
+		recomputeAll(true);
+	});
+
 	// Public API stored on the card so global toggles can reach it
 	const api = { calcId, $card, $grid, recomputeAll };
 	$card.data("calc", api);
@@ -1688,6 +1711,7 @@ function initCalculator($card, opts = {}) {
 	// Apply current global-setting classes
 	$grid.toggleClass("with-commission", $("#commission-enabled").is(":checked"));
 	$grid.toggleClass("with-boost", $("#boost-enabled").is(":checked"));
+	$grid.toggleClass("with-freebet", $("#freebet-enabled").is(":checked"));
 	$grid.toggleClass("with-details", $("#details-enabled").is(":checked"));
 	$grid.toggleClass("with-fixed-gain", $("#fixed-gain-enabled").is(":checked"));
 	$grid.toggleClass("with-issue-labels", $("#issue-labels-enabled").is(":checked"));
@@ -1837,6 +1861,7 @@ function collectCalcState($card) {
 			details.push({
 				detailId,
 				type: mode,
+				freebet: $typeCell.attr("data-freebet") === "1",
 				cotes,
 				coteTotale: ($oddsTotalCell.text() || "").trim(),
 				mise: ($stakeCell.find(".back-stake input").first().val() || "").toString(),
@@ -2057,6 +2082,29 @@ function initGlobalSettings() {
 		});
 	})();
 
+	// Freebet toggle (bouton FB par détail Back : cote totale − 1)
+	(function () {
+		const KEY_ON = "calcCouv.freebetEnabled";
+		const $enabled = $("#freebet-enabled");
+
+		function apply() {
+			const on = $enabled.is(":checked");
+			$(".calc-card").each(function () {
+				const calc = $(this).data("calc");
+				if (!calc) return;
+				$(this).find(".sb-grid").toggleClass("with-freebet", on);
+				calc.recomputeAll(true);
+			});
+		}
+
+		$enabled.prop("checked", localStorage.getItem(KEY_ON) === "true");
+
+		$enabled.on("change", function () {
+			localStorage.setItem(KEY_ON, String($(this).is(":checked")));
+			apply();
+		});
+	})();
+
 	// Issue labels toggle (contenteditable row above each issue)
 	(function () {
 		const KEY_ON = "calcCouv.issueLabelsEnabled";
@@ -2142,7 +2190,7 @@ function initGlobalSettings() {
    - Nombre de colonnes : 1
    - Total row : { s: "", f: 0, d: 1 }
    - Issue : { l: "", f: 0, d: 1 }
-   - Detail : { t: "b", w: "", o/m/b vides, s: "", x: 0 }
+   - Detail : { t: "b", fb: 0, w: "", o/m/b vides, s: "", x: 0 }
    - Fixed gain : { v: "" } */
 
 const URL_PARAM = "s";
@@ -2155,6 +2203,7 @@ function serializeGlobalsForUrl() {
 	const cv = ($("#commission-default").val() || "").trim();
 	if (cv && cv !== "3,00") g.cv = cv;
 	if ($("#boost-enabled").is(":checked")) g.b = 1;
+	if ($("#freebet-enabled").is(":checked")) g.fb = 1;
 	if ($("#details-enabled").is(":checked")) g.d = 1;
 	if ($("#fixed-gain-enabled").is(":checked")) g.fg = 1;
 	if ($("#issue-labels-enabled").is(":checked")) g.il = 1;
@@ -2182,6 +2231,7 @@ function serializeDetailForUrl($grid, issueId, detailId, colIds, $primary, isIss
 
 	const mode = $primary.find(".type-toggle").attr("data-mode");
 	if (mode === "lay") d.t = "l";
+	if ($primary.attr("data-freebet") === "1") d.fb = 1;
 
 	const o = [], m = [], b = [];
 	for (const colId of colIds) {
@@ -2284,6 +2334,7 @@ function applyGlobalsFromUrl(g) {
 	};
 	setToggle("commission-enabled", g.cm, "calcCouv.commissionEnabled");
 	setToggle("boost-enabled", g.b, "calcCouv.boostEnabled");
+	setToggle("freebet-enabled", g.fb, "calcCouv.freebetEnabled");
 	setToggle("details-enabled", g.d, "calcCouv.detailsEnabled");
 	setToggle("fixed-gain-enabled", g.fg, "calcCouv.fixedGainEnabled");
 	setToggle("issue-labels-enabled", g.il, "calcCouv.issueLabelsEnabled");
@@ -2314,6 +2365,7 @@ function applyDetailFromUrl($grid, issueId, detailId, d) {
 	const currentMode = $btn.attr("data-mode");
 	const targetMode = type === "l" ? "lay" : "back";
 	if (currentMode !== targetMode) $btn.trigger("click");
+	setFreebet($btn.closest("[data-type]"), !!d.fb);
 
 	const colIds = $grid.find("[data-oddshead]").map((_, el) => $(el).attr("data-colid")).get();
 	for (let k = 0; k < colIds.length; k++) {
@@ -2486,7 +2538,7 @@ function bindUrlSync() {
 	$(document).on("click",
 		".js-add-row, .js-add-col, .js-del-issue, .js-del-col, .js-del-detail, "
 		+ ".js-add-detail, .js-add-fixed-gain, .js-duplicate-calc, .js-delete-calc, "
-		+ ".type-toggle, .js-link-toggle, #add-calculator",
+		+ ".type-toggle, .fb-toggle, .js-link-toggle, #add-calculator",
 		() => setTimeout(scheduleUrlSync, 100));
 	_urlSyncEnabled = true;
 }
