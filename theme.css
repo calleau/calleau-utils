@@ -864,6 +864,7 @@ input[type="number"] { -moz-appearance: textfield; }
 	white-space: nowrap;
 }
 
+.ff-site-pill[data-site="bet365"] { background: var(--site-bet365-bg); color: var(--site-bet365-text); }
 .ff-site-pill[data-site="betclic"] { background: var(--site-betclic-bg); color: var(--site-betclic-text); }
 .ff-site-pill[data-site="betify"] { background: var(--site-betify-bg); color: var(--site-betify-text); }
 .ff-site-pill[data-site="betsson"] { background: var(--site-betsson-bg); color: var(--site-betsson-text); }
