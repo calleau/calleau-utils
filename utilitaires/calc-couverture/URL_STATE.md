@@ -42,6 +42,8 @@ url.searchParams.set('s', encoded);
 
 ### `g` — paramètres globaux
 
+À l'ouverture d'un lien, `g` est **fusionné** avec les options en cache (`localStorage`) : une clé à `1` coche l'option, une clé absente ne décoche rien. Rien n'est écrit en cache depuis le lien (`cv` / `lv` compris) ; seule une action utilisateur met en cache.
+
 Tous les champs sont **optionnels**. La présence d'une clé signifie « non-défaut ». L'absence signifie « défaut ».
 
 | Clé | Type | Défaut | Signification |

@@ -2327,22 +2327,23 @@ function serializeStateForUrl() {
 
 /* -------- Apply state (URL → DOM) -------- */
 
+/* Les options du lien s'AJOUTENT à celles du cache (localStorage, déjà
+   appliquées par initGlobalSettings) : on coche celles que le lien active,
+   on ne décoche rien. Rien n'est écrit en cache ici — seule une action
+   utilisateur (handlers "change"/"input" d'initGlobalSettings) met en cache. */
 function applyGlobalsFromUrl(g) {
-	const setToggle = (id, on, keyOn) => {
-		$("#" + id).prop("checked", !!on);
-		localStorage.setItem(keyOn, String(!!on));
-	};
-	setToggle("commission-enabled", g.cm, "calcCouv.commissionEnabled");
-	setToggle("boost-enabled", g.b, "calcCouv.boostEnabled");
-	setToggle("freebet-enabled", g.fb, "calcCouv.freebetEnabled");
-	setToggle("details-enabled", g.d, "calcCouv.detailsEnabled");
-	setToggle("fixed-gain-enabled", g.fg, "calcCouv.fixedGainEnabled");
-	setToggle("issue-labels-enabled", g.il, "calcCouv.issueLabelsEnabled");
-	setToggle("detail-sites-enabled", g.ds, "calcCouv.detailSitesEnabled");
-	setToggle("link-enabled", g.lk, "calcCouv.linkEnabled");
-	setToggle("loss-dist-enabled", g.ld, "calcCouv.lossDistEnabled");
-	if (g.cv) { $("#commission-default").val(g.cv); localStorage.setItem("calcCouv.commissionDefault", g.cv); }
-	if (g.lv) { $("#loss-dist-default").val(g.lv); localStorage.setItem("calcCouv.lossDistDefault", g.lv); }
+	const addToggle = (id, on) => { if (on) $("#" + id).prop("checked", true); };
+	addToggle("commission-enabled", g.cm);
+	addToggle("boost-enabled", g.b);
+	addToggle("freebet-enabled", g.fb);
+	addToggle("details-enabled", g.d);
+	addToggle("fixed-gain-enabled", g.fg);
+	addToggle("issue-labels-enabled", g.il);
+	addToggle("detail-sites-enabled", g.ds);
+	addToggle("link-enabled", g.lk);
+	addToggle("loss-dist-enabled", g.ld);
+	if (g.cv) $("#commission-default").val(g.cv);
+	if (g.lv) $("#loss-dist-default").val(g.lv);
 	$("#commission-detail").prop("hidden", !$("#commission-enabled").is(":checked"));
 	$("#loss-dist-detail").prop("hidden", !$("#loss-dist-enabled").is(":checked"));
 }

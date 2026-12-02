@@ -1,6 +1,6 @@
 # Fonctionnement — Calculatrice couverture
 
-Guide d'utilisation et de compréhension de la calculatrice de couverture (version de référence : **v3.8.0**).
+Guide d'utilisation et de compréhension de la calculatrice de couverture (version de référence : **v3.8.1**).
 
 Ce document explique **ce que fait l'outil et comment il raisonne**. Pour l'implémentation (DOM, pipeline JS, CSS), voir [ARCHITECTURE.md](ARCHITECTURE.md). Pour le format des liens partageables `?s=…`, voir [URL_STATE.md](URL_STATE.md).
 
@@ -227,7 +227,7 @@ Saisie des nombres : virgule ou point acceptés, arrondi à 2 décimales en quit
 ## 12. Sauvegarde et partage
 
 - **Lien partageable** : à chaque modification (après ~0,5 s), l'état complet de la page (tous les calculateurs + options) est encodé dans l'adresse (`?s=…`). Copier l'URL suffit pour **retrouver ou partager** exactement la même configuration. D'autres utilitaires peuvent générer ces liens (voir [URL_STATE.md](URL_STATE.md)).
-- **Options globales** : mémorisées dans le navigateur (`localStorage`). Ouvrir un lien partagé applique ses options et les mémorise.
+- **Options globales** : mémorisées dans le navigateur (`localStorage`). Ouvrir un lien partagé **ajoute** ses options à celles déjà mémorisées : celles du lien sont cochées, les autres restent comme elles étaient (rien n'est décoché). Les options apportées par le lien **ne sont pas mémorisées** ; seule une action à la main (décocher/recocher, modifier une valeur) les mémorise. Même règle pour la commission Lay par défaut et le coefficient de répartition de la perte transmis par le lien.
 - Un lien corrompu est ignoré silencieusement : la page démarre avec un calculateur par défaut.
 
 ---
