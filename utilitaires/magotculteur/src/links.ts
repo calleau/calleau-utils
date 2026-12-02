@@ -201,14 +201,8 @@ function fmtNumFrTrim(n: number, max: number, min = 0): string {
   return s.replace(/\.$/, '').replace('.', ',');
 }
 
-// Intitulé de la colonne d'ajustement de calc-couverture selon les paris concernés.
-function adjustColLabel(bets: BetDetail[]): string {
-  const fb = bets.some(b => b.betType === 'fb');
-  const boosted = bets.some(b => b.boosted);
-  const boostLabel = 'Combiné boosté : cote avant boost';
-  if (fb && boosted) return `Ajustement : freebet (mise non rendue) / ${boostLabel.toLowerCase()}`;
-  return fb ? 'Freebet : mise non rendue' : boostLabel;
-}
+// Intitulé de la colonne d'ajustement de calc-couverture (combinés boostés seulement).
+const ADJUST_COL_LABEL = 'Combiné boosté : cote avant boost';
 
 // Build a URL pointing to calc-couverture, avec une issue par sélection (les paris
 // d'une même sélection sur plusieurs sites en sont les détails), quel que soit
@@ -219,17 +213,14 @@ function adjustColLabel(bets: BetDetail[]): string {
 //
 // Note : la mise en forme est un "best-effort" pour la vérification manuelle.
 // Le modèle "1 bet = 1 issue" reflète bien la couverture (chaque issue = un
-// scénario mutuellement exclusif). Pour un pari freebet, la cote transmise est
-// diminuée de 1 pour que le retour affiché exclue la mise (non rendue).
+// scénario mutuellement exclusif). Pari freebet : option Freebet de calc-couverture
+// activée (`g.fb`) et détail marqué `fb: 1` ; les cotes réelles sont transmises,
+// calc-couverture retire lui-même 1 à la cote totale (mise non rendue).
 //
 // Une colonne de cotes par match (ordre chronologique), intitulée du nom du match
 // (option « Intitulés » de calc-couverture) : chaque sélection va dans
 // la colonne de son match, calc-couverture multipliant les colonnes et ignorant
-// les cases vides. Freebet combiné sur plusieurs matchs : sa cote n'est pas le
-// produit des cotes individuelles (mise non rendue), d'où une colonne d'ajustement
-// en dernier, remplie seulement sur sa ligne, avec le coefficient (4 décimales) qui
-// ramène le produit des colonnes à la cote à utiliser. Sur un seul match, la cote à
-// utiliser va directement dans sa colonne.
+// les cases vides.
 //
 // Pari boosté : option Boost de calc-couverture activée, cote avant boost et % de
 // boost dans la même case (calc-couverture applique 1 + (cote − 1) × (1 + boost %)).
@@ -244,10 +235,12 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
   const nEventCols = Math.max(1, eventCols.length);
   const colOf = (ek: string) => Math.max(0, eventCols.indexOf(ek));
 
-  // Globaux : activer commissions, détails, sites, labels d'issue (et boost si un pari l'est).
+  // Globaux : activer commissions, détails, sites, labels d'issue (et boost / freebet
+  // si un pari l'est).
   const boostPcts = r.bets.map(boostPctOf);
   const g: any = { cm: 1, d: 1, ds: 1, il: 1 };
   if (boostPcts.some(p => p != null)) g.b = 1;
+  if (r.bets.some(b => b.betType === 'fb')) g.fb = 1;
 
   // Cotes par colonne de match de chaque pari, et case d'ajustement éventuelle
   // (adj : valeur écrite dans la colonne d'ajustement, adjDigits : ses décimales).
@@ -264,22 +257,17 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
       }
       return { cols, adj: base, oddsCol: -1 };
     }
-    // Freebet : la mise n'est pas rendue, le retour vaut stake × (cote − 1).
-    const target = b.betType === 'fb' ? b.odds - 1 : b.odds;
-    const needsAdj = b.betType === 'fb';
+    // Cotes réelles, freebet compris (calc-couverture retire 1 au total via `fb`).
     const legOdds = b.legs.map(l => (b.legs.length === 1 ? b.odds : getLegIndivOdds(ctx.data, l, b.site)));
-    // Deux sélections du même match (cas théorique) : produit dans sa colonne.
-    const byCol = new Map<number, number>();
-    b.legs.forEach((l, k) => byCol.set(colOf(l.eventKey), (byCol.get(colOf(l.eventKey)) ?? 1) * (legOdds[k] ?? NaN)));
-    if (legOdds.some(x => x == null) || (needsAdj && byCol.size <= 1)) {
-      cols.set(firstCol, fmtNumFr(target));
+    if (legOdds.some(x => x == null)) {
+      cols.set(firstCol, fmtNumFr(b.odds));
       return { cols, adj: null, oddsCol: firstCol };
     }
+    // Deux sélections du même match (cas théorique) : produit dans sa colonne.
+    const byCol = new Map<number, number>();
+    b.legs.forEach((l, k) => byCol.set(colOf(l.eventKey), (byCol.get(colOf(l.eventKey)) ?? 1) * legOdds[k]!));
     for (const [col, val] of byCol) cols.set(col, fmtNumFr(val));
-    if (!needsAdj) return { cols, adj: null, oddsCol: firstCol };
-    // Produit des cotes telles qu'écrites (2 décimales), pour retomber pile sur la cible.
-    const product = [...cols.values()].reduce((p, s) => p * Number(s.replace(',', '.')), 1);
-    return { cols, adj: product > 0 ? fmtNumFr(target / product, 4) : null, oddsCol: firstCol };
+    return { cols, adj: null, oddsCol: firstCol };
   });
   const adjBets = r.bets.filter((_, i) => plans[i].adj != null);
   const adjCol = adjBets.length ? nEventCols : -1;
@@ -291,8 +279,7 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
     const legsLabel = betLegsLabel(ctx.data, b);
     const typeLabel = isLay ? 'Lay' : b.betType === 'fb' ? 'Freebet' : 'Cash';
     const pct = boostPcts[i];
-    const realOdds = b.betType === 'fb' ? ` (cote réelle ${fmtNumFr(b.odds)})`
-      : pct != null ? ` (boost +${fmtNumFrTrim(pct, 2)} %, cote boostée ${fmtNumFr(b.odds)})` : '';
+    const realOdds = pct != null ? ` (boost +${fmtNumFrTrim(pct, 2)} %, cote boostée ${fmtNumFr(b.odds)})` : '';
     const iss: any = { l: `${typeLabel} · ${legsLabel}${realOdds}` };
 
     const o: string[] = Array(nCols).fill('');
@@ -307,6 +294,7 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
 
     const detail: any = { w: b.site, o };
     if (isLay) detail.t = 'l';
+    else if (b.betType === 'fb') detail.fb = 1;
     if (m.some(x => x !== '')) detail.m = m;
     if (bo.some(x => x !== '')) detail.b = bo;
     return { key: b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*'), iss, detail, stake: b.stake, fixed: i === fixedIdx };
@@ -339,7 +327,7 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
   if (nCols > 1) calc.n = nCols;
   // Intitulé de chaque colonne de cotes : le nom de son match, puis l'ajustement.
   const colLabels = eventCols.map(ek => (ctx.data?.[ek] ? eventDisplayName(ek, ctx.data[ek]) : ek).slice(0, 200));
-  if (adjBets.length) colLabels.push(adjustColLabel(adjBets));
+  if (adjBets.length) colLabels.push(ADJUST_COL_LABEL);
   if (colLabels.length === nCols) calc.cl = colLabels;
   if (fixedTotal !== null) calc.t = { s: fmtNumFr(fixedTotal), f: 1 };
   const state = { v: 1, g, c: [calc] };
