@@ -24,6 +24,9 @@ export function issueLabelText(data: any, outcomeName: string, eventKey: string)
   if (htft) return `${side(htft[1])} / ${side(htft[2])}`;
   const eh = goalDiffLabel(k, String(opp['1'] ?? '1'), String(opp['2'] ?? '2'));
   if (eh) return eh;
+  // Handicap à 2 issues (Asian Handicap, Écart de points) : "1 (-27,5)" → "Équipe 1 (-27,5)"
+  const hcp = k.match(/^([12]) \(([+-]\d+(?:,\d+)?)\)$/);
+  if (hcp) return `${side(hcp[1])} (${hcp[2]})`;
   return outcomeName;
 }
 

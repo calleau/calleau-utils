@@ -4,16 +4,20 @@
 		"A": [
 			{ "market": "1X2", "issue": "1", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "1 (-0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "1 (-0,5)", "betType": "Back" },
 			{ "market": "DC", "issue": "X2", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "2 (+0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "2 (+0,5)", "betType": "Lay" },
 			{ "market": "Écart de buts", "issue": "2 (0:1)", "betType": "Lay" }
 		],
 		"B": [
 			{ "market": "DC", "issue": "X2", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "2 (+0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "2 (+0,5)", "betType": "Back" },
 			{ "market": "Écart de buts", "issue": "2 (0:1)", "betType": "Back" },
 			{ "market": "1X2", "issue": "1", "betType": "Lay" },
-			{ "market": "Asian Handicap", "issue": "1 (-0,5)", "betType": "Lay" }
+			{ "market": "Asian Handicap", "issue": "1 (-0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "1 (-0,5)", "betType": "Lay" }
 		]
 	},
 	{
@@ -32,16 +36,20 @@
 		"A": [
 			{ "market": "1X2", "issue": "2", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "2 (-0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "2 (-0,5)", "betType": "Back" },
 			{ "market": "DC", "issue": "1X", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "1 (+0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "1 (+0,5)", "betType": "Lay" },
 			{ "market": "Écart de buts", "issue": "1 (1:0)", "betType": "Lay" }
 		],
 		"B": [
 			{ "market": "DC", "issue": "1X", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "1 (+0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "1 (+0,5)", "betType": "Back" },
 			{ "market": "Écart de buts", "issue": "1 (1:0)", "betType": "Back" },
 			{ "market": "1X2", "issue": "2", "betType": "Lay" },
-			{ "market": "Asian Handicap", "issue": "2 (-0,5)", "betType": "Lay" }
+			{ "market": "Asian Handicap", "issue": "2 (-0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "2 (-0,5)", "betType": "Lay" }
 		]
 	},
 	{
@@ -69,7 +77,7 @@
 	{
 		"issues": 2,
 		"A": [
-			{ "market": "/^Total \\w+$/", "issue": "/^([+-])(\\d+,\\d+)$/", "betType": "Back" },
+			{ "market": "/^Total .+$/", "issue": "/^([+-])(\\d+,\\d+)$/", "betType": "Back" },
 			{ "market": "$market", "issue": "$1~+-$2", "betType": "Lay" }
 		],
 		"B": [
@@ -86,6 +94,29 @@
 		"B": [
 			{ "market": "Asian Handicap", "issue": "$1 (+$2)", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "$1~12 (-$2)", "betType": "Back" }
+		]
+	},
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Écart de points", "issue": "/^(1|2) \\(\\+(\\d+,\\d+)\\)$/", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "$1~12 (-$2)", "betType": "Lay" }
+		],
+		"B": [
+			{ "market": "Écart de points", "issue": "$1 (+$2)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "$1~12 (-$2)", "betType": "Back" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "/^1ère équipe à \\d+ points$/", "issue": "1", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "$market", "issue": "Aucune", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "$market", "issue": "2", "betType": "Back" }
 		]
 	},
 	{
@@ -124,8 +155,10 @@
 		"A": [
 			{ "market": "1X2", "issue": "1", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "1 (-0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "1 (-0,5)", "betType": "Back" },
 			{ "market": "DC", "issue": "X2", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "2 (+0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "2 (+0,5)", "betType": "Lay" },
 			{ "market": "Écart de buts", "issue": "2 (0:1)", "betType": "Lay" }
 		],
 		"B": [
@@ -135,8 +168,10 @@
 		"C": [
 			{ "market": "1X2", "issue": "2", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "2 (-0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "2 (-0,5)", "betType": "Back" },
 			{ "market": "DC", "issue": "1X", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "1 (+0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "1 (+0,5)", "betType": "Lay" },
 			{ "market": "Écart de buts", "issue": "1 (1:0)", "betType": "Lay" }
 		]
 	},
@@ -182,9 +217,11 @@
 		"C": [
 			{ "market": "DC", "issue": "X2", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "2 (+0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "2 (+0,5)", "betType": "Back" },
 			{ "market": "Écart de buts", "issue": "2 (0:1)", "betType": "Back" },
 			{ "market": "1X2", "issue": "1", "betType": "Lay" },
-			{ "market": "Asian Handicap", "issue": "1 (-0,5)", "betType": "Lay" }
+			{ "market": "Asian Handicap", "issue": "1 (-0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "1 (-0,5)", "betType": "Lay" }
 		]
 	},
 	{
@@ -192,9 +229,11 @@
 		"A": [
 			{ "market": "DC", "issue": "1X", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "1 (+0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "1 (+0,5)", "betType": "Back" },
 			{ "market": "Écart de buts", "issue": "1 (1:0)", "betType": "Back" },
 			{ "market": "1X2", "issue": "2", "betType": "Lay" },
-			{ "market": "Asian Handicap", "issue": "2 (-0,5)", "betType": "Lay" }
+			{ "market": "Asian Handicap", "issue": "2 (-0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "2 (-0,5)", "betType": "Lay" }
 		],
 		"B": [
 			{ "market": "Écart de buts", "issue": "X (1:0)", "betType": "Back" }
@@ -218,8 +257,10 @@
 		"D": [
 			{ "market": "1X2", "issue": "2", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "2 (-0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "2 (-0,5)", "betType": "Back" },
 			{ "market": "DC", "issue": "1X", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "1 (+0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "1 (+0,5)", "betType": "Lay" },
 			{ "market": "Écart de buts", "issue": "1 (1:0)", "betType": "Lay" }
 		]
 	},
@@ -228,8 +269,10 @@
 		"A": [
 			{ "market": "1X2", "issue": "1", "betType": "Back" },
 			{ "market": "Asian Handicap", "issue": "1 (-0,5)", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "1 (-0,5)", "betType": "Back" },
 			{ "market": "DC", "issue": "X2", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "2 (+0,5)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "2 (+0,5)", "betType": "Lay" },
 			{ "market": "Écart de buts", "issue": "2 (0:1)", "betType": "Lay" }
 		],
 		"B": [

@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.22.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.23.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -201,7 +201,7 @@ Le fichier `assets/coverage-rules.json` définit quels paris se couvrent mutuell
 }
 ```
 
-Les marchés et issues supportent les **regex** (`"/^Total \\w+$/"`) et les **templates** (`"$1$2~+-"`) pour des règles génériques (Over/Under, Asian Handicap, etc.).
+Les marchés et issues supportent les **regex** (`"/^Total .+$/"`) et les **templates** (`"$1$2~+-"`) pour des règles génériques (Over/Under, Asian Handicap, etc.).
 
 **Ce fichier est généré** : ne pas l'éditer à la main. Les sources sont dans `assets/coverage-rules-src/`, et `node scripts/build-coverage-rules.mjs` le régénère (lancé aussi par `scripts/build-site.sh`). Le fichier généré reste commité pour le dev et les autres utilitaires qui le lisent (`welcome-bonus-json`).
 
@@ -224,6 +224,13 @@ Côté moteur (`getCoverSets`) :
 **Résultat d'une mi-temps** (Betclic) : marchés `1X2 MT1` (1ère mi-temps seule) et `1X2 MT2` (2ème mi-temps seule), issues `1` / `X` / `2`. Chacun forme une partition à 3 issues (Lay : règle générique Back/Lay). `1X2 MT1` est aussi relié au marché `HT/FT` : une issue `1X2 MT1` vaut les 3 issues `HT/FT` de même résultat à la mi-temps (`1X2 MT1|1` = `1/1` + `1/X` + `1/2`). D'où 6 partitions mixtes (remplacer 1 ou 2 des 3 blocs `HT/FT` par l'issue `1X2 MT1` correspondante), à 5 ou 7 issues donc en simple match uniquement. `1X2 MT2` n'a pas d'équivalent (le résultat de la 2ème mi-temps seule ne se déduit pas du `HT/FT`).
 
 **Écart de buts** (handicap européen, format Betxtractor) : issues `1 (a:b)`, `X (a:b)`, `2 (a:b)` où `a:b` = buts d'avance donnés au domicile / à l'extérieur. Avec g = buts dom. − buts ext. et t = b − a : `1` ⇔ g > t, `X` ⇔ g = t, `2` ⇔ g < t. Chaque ligne forme une partition à 3 issues (règle générique par regex). Équivalences : `2 (0:1)` = X2, `1 (1:0)` = 1X. Partitions à 4 issues : `1 (0:1)` / `X (0:1)` / `X` / `2` et `1` / `X` / `X (1:0)` / `2 (1:0)`.
+
+**Rugby** (Betclic, v7.23.0 ; formats produits par Betxtractor ≥ 7.4.46 et Betxtractor-3000 ≥ 0.30.4) :
+- **Totaux** : la règle Over/Under prend tout marché `Total …` (`/^Total .+$/`, avant `/^Total \w+$/`, un seul mot) : `Total points`, `Total essais`, et les totaux d'une équipe `Total points équipe 1`, `Total essais équipe 2`.
+- **Écart de points** : handicap à 2 issues, lignes à demi-point, même format et même règle que l'`Asian Handicap` (`1 (-27,5)` contre `2 (+27,5)`). Équivalences : `1 (-0,5)` = 1, `2 (+0,5)` = X2, `2 (-0,5)` = 2, `1 (+0,5)` = 1X (le nul reste possible en rugby).
+- **1ère équipe à N points** : issues `1` / `Aucune` / `2`, partition à 3 issues (marché en regex `/^1ère équipe à \d+ points$/`, issues relues dans le même marché par `$market`).
+
+Le libellé d'un handicap à 2 issues dans les liens (`issueLabelText`) donne le nom de l'équipe : `1 (-27,5)` → « Stade Toulousain (-27,5) » (Asian Handicap compris).
 
 ### 4.3 Pipeline de `compute()`
 

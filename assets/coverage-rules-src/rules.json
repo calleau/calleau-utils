@@ -7,7 +7,7 @@
 	{
 		"issues": 2,
 		"A": [
-			{ "market": "/^Total \\w+$/", "issue": "/^([+-])(\\d+,\\d+)$/", "betType": "Back" },
+			{ "market": "/^Total .+$/", "issue": "/^([+-])(\\d+,\\d+)$/", "betType": "Back" },
 			{ "market": "$market", "issue": "$1~+-$2", "betType": "Lay" }
 		],
 		"B": [
@@ -24,6 +24,29 @@
 		"B": [
 			{ "market": "Asian Handicap", "issue": "$1 (+$2)", "betType": "Lay" },
 			{ "market": "Asian Handicap", "issue": "$1~12 (-$2)", "betType": "Back" }
+		]
+	},
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Écart de points", "issue": "/^(1|2) \\(\\+(\\d+,\\d+)\\)$/", "betType": "Back" },
+			{ "market": "Écart de points", "issue": "$1~12 (-$2)", "betType": "Lay" }
+		],
+		"B": [
+			{ "market": "Écart de points", "issue": "$1 (+$2)", "betType": "Lay" },
+			{ "market": "Écart de points", "issue": "$1~12 (-$2)", "betType": "Back" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "/^1ère équipe à \\d+ points$/", "issue": "1", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "$market", "issue": "Aucune", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "$market", "issue": "2", "betType": "Back" }
 		]
 	},
 	{ "sides": ["Combat à son terme|Oui", "Combat à son terme|Non"] },
