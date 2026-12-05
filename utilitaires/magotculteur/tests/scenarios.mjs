@@ -5,6 +5,7 @@ import { fixture, opts, site, mission } from './helpers.mjs';
 const vp = 'vbet-piwix-2026-11-13';   // VBET (bookmaker) + PIWIx (exchange, Lay)
 const dk = 'deux-bookmakers';         // Unibet + « Autre » fictif
 const mc = 'missions-croisees';       // un match, Betclic + Unibet + PIWIx
+const bt = 'betclic-top14-2026-12-05'; // Betclic seul, Top 14 (rugby, nuls à 22 et plus)
 
 // Missions Gagner, mise min. 5 € : Betclic à 2,5, Unibet à 3 (exemple du 29/11/2026).
 const crossSites = (unibet = true) => ({
@@ -83,5 +84,13 @@ export const scenarios = [
     name: 'cash-complement', fixture: mc,
     doc: 'Cash « gagner », mission Betclic seule : pari principal au minimum, complément sur PIWIx mieux coté',
     opts: fx => opts(fx, { allowedNLegs: [1], allowSeq: false, amount: 5, cashObjective: 'gagner', sites: crossSites(false) }),
+  },
+  {
+    name: 'cash-ou-rembourse', fixture: bt,
+    doc: 'Cash « gagner » uni-site Betclic, mise min. 5 €, cote min. 2 (mode simple du 05/12/2026) : nuls en couverture qui rembourse',
+    opts: fx => opts(fx, {
+      allowedNLegs: [1, 2], allowSeq: false, allowAsymLight: true, amount: 5, coteMin: 2, cashObjective: 'gagner',
+      sites: { Betclic: site({ missions: [mission({ id: 'simple_main', montant: 5, objectif: 'gagner', coteMin: 2 })] }) },
+    }),
   },
 ].map(s => ({ ...s, build: () => { const fx = fixture(s.fixture); return { fx, o: s.opts(fx) }; } }));

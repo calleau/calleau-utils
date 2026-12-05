@@ -2,12 +2,13 @@
 // Partagé par l'interface (app.ts) et l'API (api/server.mjs) : aucune dépendance au DOM.
 import LZString from 'lz-string';
 import { eventDisplayName, getBackOddsGross } from './engine';
-import type { AmountMode, BetDetail, CoveringSetResult, LegRef } from './types';
+import type { AmountMode, BetDetail, CashObjective, CoveringSetResult, LegRef } from './types';
 
 export interface LinkContext {
   data: any;              // cotes, format Betxtractor (noms d'équipes, dates, cotes par site)
   sitesInfo: any | null;  // assets/sites-informations.json (commissions)
   amountMode: AmountMode; // décide de l'issue fixée dans calc-couverture
+  cashObjective?: CashObjective; // Gagner : issues de couverture non distribuées (remboursent la mise totale)
   baseUrl: string;        // racine des utilitaires : '../' depuis l'interface, 'https://utils.calleau.org/' sinon
 }
 
@@ -297,7 +298,7 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
     else if (b.betType === 'fb') detail.fb = 1;
     if (m.some(x => x !== '')) detail.m = m;
     if (bo.some(x => x !== '')) detail.b = bo;
-    return { key: b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*'), iss, detail, stake: b.stake, fixed: i === fixedIdx };
+    return { key: b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*'), iss, detail, stake: b.stake, fixed: i === fixedIdx, cover: b.role === 'cover' };
   });
 
   // Une issue par sélection : les paris d'une même sélection sur plusieurs sites (complément au
@@ -310,8 +311,14 @@ export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string
     const g = groups.get(e.key);
     if (g) g.push(e); else groups.set(e.key, [e]);
   }
+  // Cash « Gagner » simultané avec principaux et couvertures (v7.22.0) : une issue de couvertures
+  // seules rembourse la mise totale (0 €), donc non distribuée (`d: 0`) ; la perte est répartie
+  // sur les issues des principaux. Avant, toutes distribuées : calc-couverture égalisait la perte.
+  const coverZero = ctx.cashObjective === 'gagner' && r.timing === 'simult' && r.bets.every(b => b.betType === 'cash')
+    && r.bets.some(b => b.role === 'principal') && r.bets.some(b => b.role === 'cover');
   const issues = [...groups.values()].map(g => {
     const iss = g[0].iss;
+    if (coverZero && g.every(e => e.cover)) iss.d = 0;
     if (g.some(e => e.fixed)) {
       iss.f = 1;
       for (const e of g) e.detail.s = fmtNumFr(e.stake);

@@ -75,7 +75,7 @@ function startServer() {
     const minProfit = body.minProfit ?? null;
     const limit = Math.max(0, Number(body.limit ?? 50));
     const kept = results.filter(r => minProfit === null || r.profit >= minProfit).slice(0, limit);
-    const ctx = { data, sitesInfo, amountMode: opts.amountMode, baseUrl: body.linksBaseUrl || LINKS_BASE_URL };
+    const ctx = { data, sitesInfo, amountMode: opts.amountMode, cashObjective: opts.cashObjective, baseUrl: body.linksBaseUrl || LINKS_BASE_URL };
     return {
       version: VERSION,
       durationMs,

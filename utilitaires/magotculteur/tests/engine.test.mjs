@@ -203,6 +203,27 @@ for (const s of scenarios) {
       });
     }
 
+    // Exemple du 05/12/2026 (v7.22.0) : Betclic seul, cote min. 2, mise min. 5 €. Les nuls (22 et
+    // 31,9) remplissent la mission : avant, toujours principaux, donc à 5 € au moins, d'où une
+    // perte égale de -31,77 € pour 191 € misés.
+    if (s.name === 'cash-ou-rembourse') {
+      it('ou remboursé : nuls en couverture qui rembourse, perte divisée par 9', () => {
+        const odds = r => r.bets.map(b => b.odds).sort((a, b) => a - b).join(' ');
+        const same = results.filter(r => odds(r) === '2.28 2.62 3.31 22 31.9');
+        const g = same.find(r => r.missionGuaranteed), c = same.find(r => r.missionGuaranteed === false);
+        assert.ok(g && c, 'garanti et ou remboursé attendus pour Perpignan X / 2 + Perpignan 1 × Castres 1 / X / 2');
+        assert.ok(close(g.profit, -31.7713), `garanti : ${g.profit}`);
+        // calc-couverture du 05/12/2026 : -3,59 € (mises arrondies au centime).
+        assert.ok(close(c.profit, -3.5709), `ou remboursé : ${c.profit}`);
+        for (const b of c.bets) {
+          const nul = b.odds >= 22;
+          assert.equal(b.role, nul ? 'cover' : 'principal', signature(c));
+          assert.ok(nul ? b.stake < 1 : b.stake >= 5 - 1e-6, signature(c));
+        }
+        assert.ok(results[0].missionGuaranteed === false && results[0].profit > -3.3, `meilleur : ${signature(results[0])}`);
+      });
+    }
+
     it('identique à l\'instantané', () => {
       const snap = readSnapshot(s.name);
       assert.ok(snap, `pas d'instantané : lancer « npm run test:update -- ${s.name} »`);

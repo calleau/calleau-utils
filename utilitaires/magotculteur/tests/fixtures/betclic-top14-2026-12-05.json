@@ -1,0 +1,1805 @@
+{
+ "coverageRules": [
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "1X2",
+     "issue": "1",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (-0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "X2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (+0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "2 (0:1)",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "DC",
+     "issue": "X2",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (+0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "2 (0:1)",
+     "betType": "Back"
+    },
+    {
+     "market": "1X2",
+     "issue": "1",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (-0,5)",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "1X2",
+     "issue": "X",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "12",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "DC",
+     "issue": "12",
+     "betType": "Back"
+    },
+    {
+     "market": "1X2",
+     "issue": "X",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "1X2",
+     "issue": "2",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (-0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "1X",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (+0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "1 (1:0)",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "DC",
+     "issue": "1X",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (+0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "1 (1:0)",
+     "betType": "Back"
+    },
+    {
+     "market": "1X2",
+     "issue": "2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (-0,5)",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "12",
+     "issue": "1",
+     "betType": "Back"
+    },
+    {
+     "market": "12",
+     "issue": "2",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "12",
+     "issue": "2",
+     "betType": "Back"
+    },
+    {
+     "market": "12",
+     "issue": "1",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "BTTS",
+     "issue": "Oui",
+     "betType": "Back"
+    },
+    {
+     "market": "BTTS",
+     "issue": "Non",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "BTTS",
+     "issue": "Non",
+     "betType": "Back"
+    },
+    {
+     "market": "BTTS",
+     "issue": "Oui",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "/^Total \\w+$/",
+     "issue": "/^([+-])(\\d+,\\d+)$/",
+     "betType": "Back"
+    },
+    {
+     "market": "$market",
+     "issue": "$1~+-$2",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "$market",
+     "issue": "$1$2",
+     "betType": "Lay"
+    },
+    {
+     "market": "$market",
+     "issue": "$1~+-$2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "Asian Handicap",
+     "issue": "/^(1|2) \\(\\+(\\d+,\\d+)\\)$/",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "$1~12 (-$2)",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "Asian Handicap",
+     "issue": "$1 (+$2)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "$1~12 (-$2)",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "Combat à son terme",
+     "issue": "Oui",
+     "betType": "Back"
+    },
+    {
+     "market": "Combat à son terme",
+     "issue": "Non",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "Combat à son terme",
+     "issue": "Non",
+     "betType": "Back"
+    },
+    {
+     "market": "Combat à son terme",
+     "issue": "Oui",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "Les deux joueurs gagnent un set",
+     "issue": "Oui",
+     "betType": "Back"
+    },
+    {
+     "market": "Les deux joueurs gagnent un set",
+     "issue": "Non",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "Les deux joueurs gagnent un set",
+     "issue": "Non",
+     "betType": "Back"
+    },
+    {
+     "market": "Les deux joueurs gagnent un set",
+     "issue": "Oui",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "/^(.+)$/",
+     "issue": "/^(.+)$/",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "$market",
+     "issue": "$1",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 3,
+   "A": [
+    {
+     "market": "1X2",
+     "issue": "1",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (-0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "X2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (+0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "2 (0:1)",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "1X2",
+     "issue": "X",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "12",
+     "betType": "Lay"
+    }
+   ],
+   "C": [
+    {
+     "market": "1X2",
+     "issue": "2",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (-0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "1X",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (+0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "1 (1:0)",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 3,
+   "A": [
+    {
+     "market": "1X2",
+     "issue": "1",
+     "betType": "Lay"
+    },
+    {
+     "market": "DC",
+     "issue": "X2",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (-0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (+0,5)",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "1X2",
+     "issue": "X",
+     "betType": "Lay"
+    },
+    {
+     "market": "DC",
+     "issue": "12",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "1X2",
+     "issue": "2",
+     "betType": "Lay"
+    },
+    {
+     "market": "DC",
+     "issue": "1X",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (-0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (+0,5)",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 3,
+   "A": [
+    {
+     "market": "Écart de buts",
+     "issue": "/^1 \\((\\d+):(\\d+)\\)$/",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "Écart de buts",
+     "issue": "X ($1:$2)",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "Écart de buts",
+     "issue": "2 ($1:$2)",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 3,
+   "A": [
+    {
+     "market": "Écart de buts",
+     "issue": "1 (0:1)",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "Écart de buts",
+     "issue": "X (0:1)",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "DC",
+     "issue": "X2",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (+0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "2 (0:1)",
+     "betType": "Back"
+    },
+    {
+     "market": "1X2",
+     "issue": "1",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (-0,5)",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 3,
+   "A": [
+    {
+     "market": "DC",
+     "issue": "1X",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (+0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "1 (1:0)",
+     "betType": "Back"
+    },
+    {
+     "market": "1X2",
+     "issue": "2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (-0,5)",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "Écart de buts",
+     "issue": "X (1:0)",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "Écart de buts",
+     "issue": "2 (1:0)",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 4,
+   "A": [
+    {
+     "market": "Écart de buts",
+     "issue": "1 (0:1)",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "Écart de buts",
+     "issue": "X (0:1)",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "1X2",
+     "issue": "X",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "12",
+     "betType": "Lay"
+    }
+   ],
+   "D": [
+    {
+     "market": "1X2",
+     "issue": "2",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (-0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "1X",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (+0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "1 (1:0)",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 4,
+   "A": [
+    {
+     "market": "1X2",
+     "issue": "1",
+     "betType": "Back"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "1 (-0,5)",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "X2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Asian Handicap",
+     "issue": "2 (+0,5)",
+     "betType": "Lay"
+    },
+    {
+     "market": "Écart de buts",
+     "issue": "2 (0:1)",
+     "betType": "Lay"
+    }
+   ],
+   "B": [
+    {
+     "market": "1X2",
+     "issue": "X",
+     "betType": "Back"
+    },
+    {
+     "market": "DC",
+     "issue": "12",
+     "betType": "Lay"
+    }
+   ],
+   "C": [
+    {
+     "market": "Écart de buts",
+     "issue": "X (1:0)",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "Écart de buts",
+     "issue": "2 (1:0)",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 9,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    }
+   ],
+   "E": [
+    {
+     "market": "HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    }
+   ],
+   "F": [
+    {
+     "market": "HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    }
+   ],
+   "G": [
+    {
+     "market": "HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    }
+   ],
+   "H": [
+    {
+     "market": "HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    }
+   ],
+   "I": [
+    {
+     "market": "HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 3,
+   "A": [
+    {
+     "market": "1X2 MT1",
+     "issue": "1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "1X2 MT1",
+     "issue": "X",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "1X2 MT1",
+     "issue": "2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 3,
+   "A": [
+    {
+     "market": "1X2 MT2",
+     "issue": "1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "1X2 MT2",
+     "issue": "X",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "1X2 MT2",
+     "issue": "2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 7,
+   "A": [
+    {
+     "market": "1X2 MT1",
+     "issue": "1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    }
+   ],
+   "E": [
+    {
+     "market": "HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    }
+   ],
+   "F": [
+    {
+     "market": "HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    }
+   ],
+   "G": [
+    {
+     "market": "HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 7,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "1X2 MT1",
+     "issue": "X",
+     "betType": "Back"
+    }
+   ],
+   "E": [
+    {
+     "market": "HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    }
+   ],
+   "F": [
+    {
+     "market": "HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    }
+   ],
+   "G": [
+    {
+     "market": "HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 7,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    }
+   ],
+   "E": [
+    {
+     "market": "HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    }
+   ],
+   "F": [
+    {
+     "market": "HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    }
+   ],
+   "G": [
+    {
+     "market": "1X2 MT1",
+     "issue": "2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 5,
+   "A": [
+    {
+     "market": "1X2 MT1",
+     "issue": "1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "1X2 MT1",
+     "issue": "X",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    }
+   ],
+   "E": [
+    {
+     "market": "HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 5,
+   "A": [
+    {
+     "market": "1X2 MT1",
+     "issue": "1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    }
+   ],
+   "E": [
+    {
+     "market": "1X2 MT1",
+     "issue": "2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 5,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    }
+   ],
+   "C": [
+    {
+     "market": "HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    }
+   ],
+   "D": [
+    {
+     "market": "1X2 MT1",
+     "issue": "X",
+     "betType": "Back"
+    }
+   ],
+   "E": [
+    {
+     "market": "1X2 MT1",
+     "issue": "2",
+     "betType": "Back"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "1/1",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/1",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/X",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "1/X",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/X",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/2",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "1/2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "1/2",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "X/1",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/1",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/X",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "X/X",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/X",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/2",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "X/2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "X/2",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/1",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "2/1",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/1",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/X",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "2/X",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/X",
+     "betType": "Lay"
+    }
+   ]
+  },
+  {
+   "issues": 2,
+   "A": [
+    {
+     "market": "HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/2",
+     "betType": "Back"
+    }
+   ],
+   "B": [
+    {
+     "market": "HT/FT",
+     "issue": "2/2",
+     "betType": "Lay"
+    },
+    {
+     "market": "Combi_HT/FT",
+     "issue": "2/2",
+     "betType": "Lay"
+    }
+   ]
+  }
+ ],
+ "seqTiming": {
+  "marginMinutes": 10,
+  "default": {
+   "full": 180,
+   "half": null
+  },
+  "sports": [
+   {
+    "name": "Football",
+    "aliases": [
+     "foot",
+     "football",
+     "soccer"
+    ],
+    "full": 115,
+    "half": 50
+   },
+   {
+    "name": "Basket",
+    "aliases": [
+     "basket",
+     "basketball",
+     "basket-ball"
+    ],
+    "full": 135,
+    "half": 70
+   },
+   {
+    "name": "Tennis",
+    "aliases": [
+     "tennis"
+    ],
+    "full": 180,
+    "half": null
+   },
+   {
+    "name": "Rugby",
+    "aliases": [
+     "rugby",
+     "rugby a xv",
+     "rugby union",
+     "rugby a xiii",
+     "rugby league"
+    ],
+    "full": 110,
+    "half": 50
+   },
+   {
+    "name": "Hockey",
+    "aliases": [
+     "hockey",
+     "hockey sur glace",
+     "ice hockey"
+    ],
+    "full": 150,
+    "half": null
+   },
+   {
+    "name": "Handball",
+    "aliases": [
+     "handball",
+     "hand"
+    ],
+    "full": 95,
+    "half": 45
+   }
+  ]
+ },
+ "data": {
+  "Stade Toulousain vs Racing 92_2026-12-05T13:30": {
+   "nom_event": "Stade Toulousain vs Racing 92",
+   "type": "event",
+   "sport": "Rugby",
+   "dateTime": "2026-12-05T13:30:00.000Z",
+   "competition": "🇫🇷 Top 14",
+   "opponents": {
+    "1": "Stade Toulousain",
+    "2": "Racing 92"
+   },
+   "ids": {
+    "Betclic": "1270875184726017"
+   },
+   "markets": {
+    "1X2": {
+     "1": {
+      "Betclic": {
+       "odds": 1.23,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "2": {
+      "Betclic": {
+       "odds": 3.73,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "X": {
+      "Betclic": {
+       "odds": 27,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     }
+    }
+   }
+  },
+  "RC Vannes vs Aviron Bayonnais_2026-12-05T15:35": {
+   "nom_event": "RC Vannes vs Aviron Bayonnais",
+   "type": "event",
+   "sport": "Rugby",
+   "dateTime": "2026-12-05T15:35:00.000Z",
+   "competition": "🇫🇷 Top 14",
+   "opponents": {
+    "1": "RC Vannes",
+    "2": "Aviron Bayonnais"
+   },
+   "ids": {
+    "Betclic": "1270875183681536"
+   },
+   "markets": {
+    "1X2": {
+     "1": {
+      "Betclic": {
+       "odds": 1.54,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "2": {
+      "Betclic": {
+       "odds": 2.35,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "X": {
+      "Betclic": {
+       "odds": 22,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     }
+    }
+   }
+  },
+  "Castres Olympique vs Lyon OU_2026-12-05T15:35": {
+   "nom_event": "Castres Olympique vs Lyon OU",
+   "type": "event",
+   "sport": "Rugby",
+   "dateTime": "2026-12-05T15:35:00.000Z",
+   "competition": "🇫🇷 Top 14",
+   "opponents": {
+    "1": "Castres Olympique",
+    "2": "Lyon OU"
+   },
+   "ids": {
+    "Betclic": "1270875184726016"
+   },
+   "markets": {
+    "1X2": {
+     "1": {
+      "Betclic": {
+       "odds": 1.57,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "2": {
+      "Betclic": {
+       "odds": 2.28,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "X": {
+      "Betclic": {
+       "odds": 22,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     }
+    }
+   }
+  },
+  "USA Perpignan vs ASM Clermont_2026-12-05T15:35": {
+   "nom_event": "USA Perpignan vs ASM Clermont",
+   "type": "event",
+   "sport": "Rugby",
+   "dateTime": "2026-12-05T15:35:00.000Z",
+   "competition": "🇫🇷 Top 14",
+   "opponents": {
+    "1": "USA Perpignan",
+    "2": "ASM Clermont"
+   },
+   "ids": {
+    "Betclic": "1270875184730112"
+   },
+   "markets": {
+    "1X2": {
+     "1": {
+      "Betclic": {
+       "odds": 1.45,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "2": {
+      "Betclic": {
+       "odds": 2.62,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "X": {
+      "Betclic": {
+       "odds": 22,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     }
+    }
+   }
+  },
+  "Montpellier HR vs Stade Rochelais_2026-12-05T15:35": {
+   "nom_event": "Montpellier HR vs Stade Rochelais",
+   "type": "event",
+   "sport": "Rugby",
+   "dateTime": "2026-12-05T15:35:00.000Z",
+   "competition": "🇫🇷 Top 14",
+   "opponents": {
+    "1": "Montpellier HR",
+    "2": "Stade Rochelais"
+   },
+   "ids": {
+    "Betclic": "1270875191009280"
+   },
+   "markets": {
+    "1X2": {
+     "1": {
+      "Betclic": {
+       "odds": 1.04,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "2": {
+      "Betclic": {
+       "odds": 7.75,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "X": {
+      "Betclic": {
+       "odds": 40,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     }
+    }
+   }
+  },
+  "Section Paloise vs Stade Français Paris_2026-12-05T20:00": {
+   "nom_event": "Section Paloise vs Stade Français Paris",
+   "type": "event",
+   "sport": "Rugby",
+   "dateTime": "2026-12-05T20:00:00.000Z",
+   "competition": "🇫🇷 Top 14",
+   "opponents": {
+    "1": "Section Paloise",
+    "2": "Stade Français Paris"
+   },
+   "ids": {
+    "Betclic": "1270875188920320"
+   },
+   "markets": {
+    "1X2": {
+     "1": {
+      "Betclic": {
+       "odds": 1.15,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "2": {
+      "Betclic": {
+       "odds": 4.65,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "X": {
+      "Betclic": {
+       "odds": 30,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     }
+    }
+   }
+  },
+  "RC Toulon vs Union Bordeaux-Bègles_2026-12-06T20:05": {
+   "nom_event": "RC Toulon vs Union Bordeaux-Bègles",
+   "type": "event",
+   "sport": "Rugby",
+   "dateTime": "2026-12-06T20:05:00.000Z",
+   "competition": "🇫🇷 Top 14",
+   "opponents": {
+    "1": "RC Toulon",
+    "2": "Union Bordeaux-Bègles"
+   },
+   "ids": {
+    "Betclic": "1270875193118720"
+   },
+   "markets": {
+    "1X2": {
+     "1": {
+      "Betclic": {
+       "odds": 1.27,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "2": {
+      "Betclic": {
+       "odds": 3.37,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     },
+     "X": {
+      "Betclic": {
+       "odds": 23,
+       "timeex": "2026-12-05T10:00:22.346Z"
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -183,7 +183,7 @@ function getLegIndivOdds(leg: LegRef, site: string): number | null {
 }
 
 function linkContext(): Links.LinkContext {
-  return { data: _data, sitesInfo: _sitesInfo, amountMode: _simpleAmountMode, baseUrl: '../' };
+  return { data: _data, sitesInfo: _sitesInfo, amountMode: _simpleAmountMode, cashObjective: buildEngineOpts().cashObjective, baseUrl: '../' };
 }
 
 // ===== BUILD ENGINE OPTS =====

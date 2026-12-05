@@ -1167,6 +1167,9 @@ function makeSimultResult(
   forcedCashIdx: number | null = null,
   // Cash : complément d'un pari principal sur un autre site mieux coté (cf. splitSurplus)
   allowSplit = false,
+  // Cash Gagner / Perdre : les paris qui rempliraient la mission avec une cote affichée
+  // ≥ demoteFrom sont traités en couverture (« Mission ou remboursé », cf. simultDemotions).
+  demoteFrom: number | null = null,
 ): CoveringSetResult | null {
   const n = betsLegsArray.length;
   const sitePerGroupIn = sitePerGroup;
@@ -1358,9 +1361,13 @@ function makeSimultResult(
       }
       return false;
     };
+    const demoted = (i: number) => demoteFrom != null && i !== boostedIdx && !groupInfos[i].isLay
+      && groupInfos[i].displayOdds >= demoteFrom - 1e-9;
     const isObligGroup = betsLegsArray.map((_, i) =>
-      obligSites.size === 0 ? true : (obligSites.has(sitePerGroup[i]) && groupSatisfiesOblig(i))
+      obligSites.size === 0 ? true : (obligSites.has(sitePerGroup[i]) && groupSatisfiesOblig(i) && !demoted(i))
     );
+    // Rétrogradation sans paris principaux restants : rien à calculer.
+    if (demoteFrom != null && !isObligGroup.some(Boolean)) return null;
     const principalIdxs = betsLegsArray.map((_, i) => i).filter(i => isObligGroup[i]);
     const coverIdxs = betsLegsArray.map((_, i) => i).filter(i => !isObligGroup[i]);
 
@@ -1499,7 +1506,7 @@ function makeSimultResult(
   const { satisfiedMissions, obligatoryOk } = checkAllMissions(data, bets, opts);
   // Complément qui fait passer un pari sous le montant de sa mission (montant de la mission
   // supérieur à la contrainte de montant) : le calcul sans complément.
-  if (!obligatoryOk && bets.length > n) return makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroupIn, opts, boostedIdx, forcedCashIdx, false);
+  if (!obligatoryOk && bets.length > n) return makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroupIn, opts, boostedIdx, forcedCashIdx, false, demoteFrom);
   if (!obligatoryOk) {
     // Freebet, mission obligatoire non remplie sur un site en priorité 1 : ses paris y sont
     // tous en freebet, qui ne compte pas pour une mission. Variantes avec un de ces paris joué
@@ -1524,7 +1531,7 @@ function makeSimultResult(
   let profitNoBoost: number | undefined;
   let rateNoBoost: number | undefined;
   if (boostedIdx != null) {
-    const ref = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, null);
+    const ref = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, null, null, false, demoteFrom);
     if (ref) { profitNoBoost = ref.profit; rateNoBoost = ref.rate; }
   }
 
@@ -1797,6 +1804,36 @@ function trySimult(
     return r ? [r] : results;
   }
 
+  // Mission ou remboursé (v7.22.0) : en Cash avec l'objectif Gagner ou Perdre, un pari qui
+  // remplirait la mission est toujours principal, donc soumis au montant de la mission. Sur un
+  // site obligatoire où tout le remplit (ex. Betclic, cote min. 2, nuls à 22 et 31,9), aucune
+  // couverture : perte égale partout, et la mise min. par pari tombe sur la plus forte cote, qui
+  // fixe l'échelle de tout le reste (-31,77 € pour 191 € misés au lieu de -3,57 € pour 20 €).
+  // Variantes : les paris des sites obligatoires dont la cote affichée atteint un seuil passent
+  // en couverture (remboursent la mise totale en Gagner). Chaque cote présente est essayée comme
+  // seuil, la plus petite exceptée (il reste un principal) ; la meilleure variante est gardée.
+  // Avec une mise min., c'est l'optimum : les plus fortes cotes reçoivent les plus petites mises
+  // (ce sont elles qui fixent l'échelle) et, pour un seuil donné, chaque pari moins coté laissé
+  // principal réduit la perte. Calculé même si « Mission ou remboursé » est décoché : un pari
+  // rétrogradé qui garde le montant de la mission la valide encore (résultat garanti).
+  const demoteOn = opts.betType === 'cash' && (opts.cashObjective === 'gagner' || opts.cashObjective === 'perdre')
+    && obligSites.length > 0;
+  function bestDemoted(sitePerGroup: string[], allowSplit: boolean): CoveringSetResult | null {
+    if (!demoteOn) return null;
+    const odds = new Set<number>();
+    betsLegsArray.forEach((legs, i) => {
+      if (i === boostedIdx || !obligSites.includes(sitePerGroup[i])) return;
+      const info = legGroupInfo(data, legs, sitePerGroup[i]);
+      if (info && !info.isLay) odds.add(info.displayOdds);
+    });
+    let best: CoveringSetResult | null = null;
+    for (const t of [...odds].sort((a, b) => b - a).slice(0, -1)) {
+      const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, allowSplit, t);
+      if (r && (!best || r.profit > best.profit)) best = r;
+    }
+    return best;
+  }
+
   // Helper: get best odds for a leg group from a list of sites
   function bestSiteForGroup(legRefs: LegRef[], sites: string[]): { site: string; odds: number } | null {
     let best: { site: string; odds: number } | null = null;
@@ -1842,10 +1879,18 @@ function trySimult(
       const sitePerGroup = betsLegsArray.map(() => site);
       const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx);
       if (r) results.push(r);
+      const rd = bestDemoted(sitePerGroup, false);
+      if (rd) results.push(rd);
       // Variante multi-sites : les paris principaux complétés sur un site mieux coté (Cash).
-      if (r && opts.allowMulti && opts.betType === 'cash') {
-        const rs = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, true);
-        if (rs && rs.bets.length > r.bets.length) results.push(rs);
+      if (opts.allowMulti && opts.betType === 'cash') {
+        if (r) {
+          const rs = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, true);
+          if (rs && rs.bets.length > r.bets.length) results.push(rs);
+        }
+        if (rd) {
+          const rds = bestDemoted(sitePerGroup, true);
+          if (rds && rds.bets.length > rd.bets.length) results.push(rds);
+        }
       }
     }
   }
@@ -1880,6 +1925,8 @@ function trySimult(
         if (obligOk) {
           const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, true);
           if (r) results.push(r);
+          const rd = bestDemoted(sitePerGroup, true);
+          if (rd) results.push(rd);
         }
       }
     }
@@ -1937,6 +1984,8 @@ function trySimult(
           if (!withReq) continue;
           const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, withReq, opts, boostedIdx, null, true);
           if (r) results.push(r);
+          const rd = bestDemoted(withReq, true);
+          if (rd) results.push(rd);
         }
       }
     }
@@ -1980,6 +2029,13 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
 
   const bestPerCombo = new Map<string, CoveringSetResult>();
   let globalCounter = 0;
+  // Catégorie Mission garantie / ou remboursé dans la clé (v7.22.0) : le meilleur résultat de
+  // chacune est gardé, sinon une variante « ou remboursé » moins perdante (cf. bestDemoted dans
+  // trySimult) effacerait le résultat garanti de la même structure.
+  const coverageKey = (r: CoveringSetResult): string => {
+    const g = isMissionGuaranteed(data, r, opts);
+    return g === undefined ? '' : g ? '|G' : '|C';
+  };
 
   for (const n of opts.allowedNLegs) {
     const nStr = n === 1 ? 'Simples' : `Combinés de ${n}`;
@@ -2010,7 +2066,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
           .sort().join('||');
         for (const r of symResults) {
           const sitesKey = r.bets.map(b => b.site).join('+');
-          const key = comboKey + '|' + coverKey + '|sym|' + r.placement + '|' + sitesKey;
+          const key = comboKey + '|' + coverKey + '|sym|' + r.placement + '|' + sitesKey + coverageKey(r);
           const prev = bestPerCombo.get(key);
           if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
         }
@@ -2028,7 +2084,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
             .sort().join('||');
           for (const r of trySimultWithBoost(data, st.legs, orderedKeys, 'asym', opts)) {
             const sitesKey = r.bets.map(b => b.site).join('+');
-            const key = comboKey + '|asym|' + asymCoverKey + '|' + r.placement + '|' + sitesKey;
+            const key = comboKey + '|asym|' + asymCoverKey + '|' + r.placement + '|' + sitesKey + coverageKey(r);
             const prev = bestPerCombo.get(key);
             if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
           }
@@ -2051,7 +2107,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
           const alResults = trySimultWithBoost(data, legs, orderedKeys, 'asym-light', opts);
           for (const r of alResults) {
             const sitesKey = r.bets.map(b => b.site).join('+');
-            const key = comboKey + '|asym-light|' + s.anchorIdx + '|' + alCoverKey + '|' + r.placement + '|' + sitesKey;
+            const key = comboKey + '|asym-light|' + s.anchorIdx + '|' + alCoverKey + '|' + r.placement + '|' + sitesKey + coverageKey(r);
             const prev = bestPerCombo.get(key);
             if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
           }
