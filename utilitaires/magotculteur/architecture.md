@@ -225,7 +225,7 @@ Côté moteur (`getCoverSets`) :
 
 **Écart de buts** (handicap européen, format Betxtractor) : issues `1 (a:b)`, `X (a:b)`, `2 (a:b)` où `a:b` = buts d'avance donnés au domicile / à l'extérieur. Avec g = buts dom. − buts ext. et t = b − a : `1` ⇔ g > t, `X` ⇔ g = t, `2` ⇔ g < t. Chaque ligne forme une partition à 3 issues (règle générique par regex). Équivalences : `2 (0:1)` = X2, `1 (1:0)` = 1X. Partitions à 4 issues : `1 (0:1)` / `X (0:1)` / `X` / `2` et `1` / `X` / `X (1:0)` / `2 (1:0)`.
 
-**Rugby** (Betclic, v7.23.0 ; formats produits par Betxtractor ≥ 7.4.46 et Betxtractor-3000 ≥ 0.30.4) :
+**Rugby** (Betclic, v7.23.0 ; formats produits par Betxtractor ≥ 7.4.47 et Betxtractor-3000 ≥ 0.30.4) :
 - **Totaux** : la règle Over/Under prend tout marché `Total …` (`/^Total .+$/`, avant `/^Total \w+$/`, un seul mot) : `Total points`, `Total essais`, et les totaux d'une équipe `Total points équipe 1`, `Total essais équipe 2`.
 - **Écart de points** : handicap à 2 issues, lignes à demi-point, même format et même règle que l'`Asian Handicap` (`1 (-27,5)` contre `2 (+27,5)`). Équivalences : `1 (-0,5)` = 1, `2 (+0,5)` = X2, `2 (-0,5)` = 2, `1 (+0,5)` = 1X (le nul reste possible en rugby).
 - **1ère équipe à N points** : issues `1` / `Aucune` / `2`, partition à 3 issues (marché en regex `/^1ère équipe à \d+ points$/`, issues relues dans le même marché par `$market`).
