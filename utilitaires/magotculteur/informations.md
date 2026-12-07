@@ -245,6 +245,7 @@ Une roue crantée à droite du libellé ouvre les durées des matchs utilisées 
 - "Uni-site" "Multi-sites"
 - "Symétrique" "Asym. léger" "Asymétrique"
 - "Mission garantie" "Mission ou remboursé"
+- "Issues max. à la mission par site" (champ numérique, cf. ci-dessous)
 
 Quand "Sélections par pari" ne contient que la valeur Simple, les méthodes "Séquentiel/Simultané" et "Symétrique/Asym. léger/Asymétrique" sont automatiquement désactivées (grisées) et forcées à "Simult. + Sym." uniquement, les valeurs précédemment cochées sont restaurées dès qu'une autre valeur est ajoutée dans "Sélections par pari".
 
@@ -260,6 +261,20 @@ Une mission est garantie si, sur chaque issue (en séquentiel, chaque dérouleme
 - "Perdre" : un pari perdant de l'issue remplit la mission. Il suffit de deux paris qui la remplissent : quand l'un gagne, l'autre perd. Ex. 1X2, 1 et X sur le site, 2 ailleurs : si 1 ou X gagne, 0 € et l'autre a perdu ; si 2 gagne, la perte est là et les deux ont perdu. Garantie, en multi-sites.
 
 Avec "Mission garantie" seule en "Gagner", un message sous le bouton Calculer signale qu'il faut l'uni-site (ou qu'aucun résultat n'est possible avec des missions "Gagner" sur plusieurs sites).
+
+##### Issues max. à la mission par site (v7.24.0)
+Champ numérique sous "Mission garantie" / "Mission ou remboursé", grisé (et ignoré) si "Mission ou remboursé" n'est pas disponible ou pas coché. Vide = pas de limite. Conservé dans le navigateur.
+Certaines promos n'acceptent pas de paris sur plusieurs issues d'un même match. Ce paramètre limite, pour les résultats "Mission ou remboursé", le nombre d'issues (sélections différentes) jouées sur un même site avec un pari qui remplit une mission obligatoire "Gagner" / "Perdre" de ce site (critères de la mission : cote min., sélections min., montant). Au-delà, le résultat est écarté.
+Ex. 1X2 avec mission OlyBet (cote min. 3) : Nul OlyBet 5 € + Extérieur OlyBet 5 € + Domicile PIWIx a 2 issues à la mission sur OlyBet, écarté avec un maximum de 1 ; Nul OlyBet 5 € + Nul PIWIx en Lay est gardé.
+Les couvertures placées sur le site qui ne remplissent pas la mission (cote ou mise trop basse) ne comptent pas. Les résultats "Mission garantie" ne sont pas concernés.
+
+#### Mises minimales (v7.24.0)
+Case à cocher "Respecter les mises minimales des sites" (cochée par défaut), avec sous la case les minimums des sites du JSON (ex. "PIWIx : 7 €").
+Certains sites imposent une mise minimale par pari (aujourd'hui PIWIx : 7 €). Chaque pari placé sur un site (principal ou couverture, freebet ou cash, Back ou Lay : la mise, pas la liability) doit alors miser au moins ce montant.
+- Si un pari est en dessous, toutes les mises du résultat sont relevées du même facteur : mêmes rapports entre les paris (taux, objectif Gagner / Miser / Perdre inchangés), perte relevée en proportion. Ex. Nul OlyBet 5 € + Lay Nul PIWIx 5,15 € (-2,29 €) devient OlyBet 6,79 € + PIWIx 7 € (-3,11 €).
+- Un complément au meilleur site sous le minimum (souvent quelques centimes) n'est pas relevé : le résultat est calculé sans complément.
+- En mise totale ("Mise totale", "Mise fb totale", Freebet en mode avancé), les mises ne peuvent pas être relevées : le résultat est écarté.
+Roue crantée à droite du libellé : un montant par site (sites du JSON, plus ceux qui ont un minimum par défaut ou modifié). Vide ou 0 = pas de minimum. Les défauts sont dans `assets/sites-informations.json` (clé `min_stake`) ; une valeur modifiée est gardée dans le navigateur, et le bouton "Valeurs par défaut" remet les défauts.
 
 ## Méthode de placement
 ### Timing

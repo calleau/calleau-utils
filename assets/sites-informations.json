@@ -32,7 +32,8 @@
     "PIWIx": {
         "type": "Exchange",
         "has_fb": false,
-        "commission_winning": 0.03
+        "commission_winning": 0.03,
+        "min_stake": 7
     },
     "PMU": {
         "fb_splitable": false,

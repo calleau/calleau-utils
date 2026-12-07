@@ -98,6 +98,15 @@ export interface EngineOpts {
   // l'est selon le résultat, le reste étant remboursé (« Mission ou remboursé »). Absent = true.
   allowMissionGuaranteed?: boolean;
   allowMissionConditional?: boolean;
+  // « Mission ou remboursé » (v7.24.0) : nombre maximum d'issues qui remplissent une mission
+  // obligatoire Gagner / Perdre sur un même site (certaines promos refusent plusieurs issues d'un
+  // même match). Les résultats « ou remboursé » au-delà sont écartés ; les résultats « Mission
+  // garantie » ne sont pas concernés. Absent ou 0 = pas de limite.
+  maxMissionIssuesPerSite?: number;
+  // Mise minimale par site (v7.24.0), ex. { PIWIx: 7 } : chaque pari placé sur ce site (principal
+  // ou couverture, freebet ou cash ; mise d'un Lay, hors liability) en mise au moins autant. Les
+  // mises d'un résultat sont relevées toutes ensemble ; impossible en mise totale. Absent = aucun.
+  minStakes?: Record<string, number>;
   // Boost (cash uniquement) : si boostPct > 0, le moteur ne produit que des cover sets
   // avec UNE issue boostée. L'issue doit être placée sur boostSite. Formule :
   // boostedOdds = 1 + (odds - 1) * (1 + boostPct/100) (boost sur le gain net).

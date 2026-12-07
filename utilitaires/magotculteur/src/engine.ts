@@ -24,6 +24,28 @@ function amountConstraints(opts: EngineOpts): AmountConstraint[] {
   return list.length ? list : [{ mode: opts.amountMode, amount: opts.amount }];
 }
 
+// ===== MISES MINIMALES PAR SITE (v7.24.0) =====
+
+// Facteur (≥ 1) qui porte chaque pari au moins à la mise minimale de son site (opts.minStakes).
+// Toutes les mises d'un résultat sont relevées ensemble : les rapports entre issues (donc le taux
+// et l'objectif Gagner / Miser / Perdre) sont conservés, le profit est multiplié d'autant.
+function minStakeFactor(bets: { site: string; stake: number }[], opts: EngineOpts): number {
+  const mins = opts.minStakes;
+  if (!mins) return 1;
+  let f = 1;
+  for (const b of bets) {
+    const m = mins[b.site];
+    if (m > 0 && b.stake < m - AMOUNT_EPS) f = Math.max(f, m / b.stake);
+  }
+  return f;
+}
+
+// Les mises peuvent-elles être relevées ? Non si un montant total est imposé (mise totale ;
+// en Freebet, mode avancé ou « Mise fb totale ») : les autres contraintes sont des minimums.
+function stakesScalable(opts: EngineOpts): boolean {
+  return !amountConstraints(opts).some(c => c.mode === 'mise_totale');
+}
+
 function C(n: number, k: number): number {
   if (k < 0 || k > n) return 0;
   if (k === 0 || k === n) return 1;
@@ -898,11 +920,15 @@ function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { sat
 //    n'est jamais placée. Si tout passe, un seul des combinés gagne (issues jouées multiples).
 interface Scenario { placed: BetDetail[]; won: BetDetail[] }
 
+// Sélection jouée par un pari (même clé = même issue, quel que soit le site).
+const betIssueKey = (b: BetDetail): string =>
+  b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*');
+
 function resultScenarios(r: CoveringSetResult): Scenario[] {
   if (r.timing === 'simult') {
     const groups = new Map<string, BetDetail[]>();
     for (const b of r.bets) {
-      const k = b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*');
+      const k = betIssueKey(b);
       const g = groups.get(k);
       if (g) g.push(b); else groups.set(k, [b]);
     }
@@ -940,6 +966,29 @@ function isMissionGuaranteed(data: any, r: CoveringSetResult, opts: EngineOpts):
   return true;
 }
 
+// « Mission ou remboursé », issues max. par site (v7.24.0) : un site a-t-il plus d'issues
+// (sélections distinctes) dont un pari remplit une de ses missions obligatoires Gagner / Perdre
+// que opts.maxMissionIssuesPerSite ? Ex. 1X2 avec X et 2 sur OlyBet, tous deux à la mission :
+// 2 issues, refusé avec un maximum de 1 (promo limitée à une issue par match).
+function missionIssuesOverLimit(data: any, r: CoveringSetResult, opts: EngineOpts): boolean {
+  const max = opts.maxMissionIssuesPerSite ?? 0;
+  if (!(max > 0) || opts.betType !== 'cash') return false;
+  for (const [site, cfg] of Object.entries(opts.sites)) {
+    const ms = cfg.missions.filter(m => m.importance === 'obligatoire' && (m.objectif === 'gagner' || m.objectif === 'perdre'));
+    if (!ms.length) continue;
+    const issues = new Set<string>();
+    for (const b of r.bets) if (ms.some(m => betMeetsMission(data, b, site, m))) issues.add(betIssueKey(b));
+    if (issues.size > max) return true;
+  }
+  return false;
+}
+
+// Résultat « ou remboursé » au-delà du maximum d'issues par site : à écarter. `g` : étiquette
+// déjà calculée (isMissionGuaranteed).
+function breaksIssueLimit(data: any, r: CoveringSetResult, opts: EngineOpts, g = isMissionGuaranteed(data, r, opts)): boolean {
+  return g === false && missionIssuesOverLimit(data, r, opts);
+}
+
 // Étiquette chaque résultat (missionGuaranteed) et écarte les catégories non cochées.
 function filterMissionCoverage(data: any, results: AllResults, opts: EngineOpts): AllResults {
   const keepG = opts.allowMissionGuaranteed !== false;
@@ -949,6 +998,7 @@ function filterMissionCoverage(data: any, results: AllResults, opts: EngineOpts)
     const g = isMissionGuaranteed(data, r, opts);
     if (g !== undefined) {
       if (g ? !keepG : !keepC) continue;
+      if (breaksIssueLimit(data, r, opts, g)) continue;
       r.missionGuaranteed = g;
     }
     out.push(r);
@@ -1219,6 +1269,7 @@ function makeSimultResult(
 
   let profit: number, rate: number, totalCash: number;
   const bets: BetDetail[] = [];
+  const complements: BetDetail[] = []; // Cash : compléments au meilleur site (cf. splitSurplus)
 
   if (opts.betType === 'fb') {
     // A bet is "freebet" if placed on an obligatory (P1) site, otherwise it's a cash cover.
@@ -1495,12 +1546,29 @@ function makeSimultResult(
       // Complément juste après son pari principal (même sélection, regroupés par issue).
       const alt = split?.alts[i];
       if (alt) {
-        bets.push({ legs: betsLegsArray[i], site: alt.site, odds: alt.info.displayOdds, stake: alt.stake, betType: 'cash', role: 'cover' });
+        const cb: BetDetail = { legs: betsLegsArray[i], site: alt.site, odds: alt.info.displayOdds, stake: alt.stake, betType: 'cash', role: 'cover' };
+        bets.push(cb);
+        complements.push(cb);
         betInfos.push(alt.info);
       }
     }
     patchLayBets(bets, betInfos);
     totalCash = bets.reduce((s, b) => s + (b.liability ?? b.stake), 0);
+  }
+
+  // Mises minimales par site (v7.24.0). Un complément sous le minimum de son site (souvent quelques
+  // centimes) : le calcul sans complément, plutôt que tout multiplier. Sinon toutes les mises sont
+  // relevées du même facteur, sauf montant total imposé (résultat écarté).
+  const fMin = minStakeFactor(bets, opts);
+  if (fMin > 1) {
+    if (minStakeFactor(complements, opts) > 1) return makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroupIn, opts, boostedIdx, forcedCashIdx, false, demoteFrom);
+    if (!stakesScalable(opts)) return null;
+    for (const b of bets) {
+      b.stake *= fMin;
+      if (b.liability != null) b.liability *= fMin;
+    }
+    profit *= fMin;
+    totalCash *= fMin;
   }
 
   const { satisfiedMissions, obligatoryOk } = checkAllMissions(data, bets, opts);
@@ -1740,6 +1808,9 @@ function makeMultiP1Result(
     }
   }
   patchLayBets(bets, infos);
+  // Freebets joués en entier : mises non relevables, un pari sous la mise minimale de son site
+  // écarte le résultat (v7.24.0).
+  if (minStakeFactor(bets, opts) > 1) return null;
 
   const { satisfiedMissions, obligatoryOk } = checkAllMissions(data, bets, opts);
   if (!obligatoryOk) return null;
@@ -1829,7 +1900,8 @@ function trySimult(
     let best: CoveringSetResult | null = null;
     for (const t of [...odds].sort((a, b) => b - a).slice(0, -1)) {
       const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, allowSplit, t);
-      if (r && (!best || r.profit > best.profit)) best = r;
+      // Variante au-delà des issues max. par site (v7.24.0) : ne doit pas en masquer une autre.
+      if (r && (!best || r.profit > best.profit) && !breaksIssueLimit(data, r, opts)) best = r;
     }
     return best;
   }
@@ -2032,9 +2104,14 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
   // Catégorie Mission garantie / ou remboursé dans la clé (v7.22.0) : le meilleur résultat de
   // chacune est gardé, sinon une variante « ou remboursé » moins perdante (cf. bestDemoted dans
   // trySimult) effacerait le résultat garanti de la même structure.
-  const coverageKey = (r: CoveringSetResult): string => {
+  // Un résultat « ou remboursé » au-delà des issues max. par site (v7.24.0) est écarté avant :
+  // il ne doit pas prendre la place d'un autre de même clé.
+  const offer = (key: string, r: CoveringSetResult) => {
     const g = isMissionGuaranteed(data, r, opts);
-    return g === undefined ? '' : g ? '|G' : '|C';
+    if (breaksIssueLimit(data, r, opts, g)) return;
+    const k = key + (g === undefined ? '' : g ? '|G' : '|C');
+    const prev = bestPerCombo.get(k);
+    if (!prev || r.profit > prev.profit) bestPerCombo.set(k, r);
   };
 
   for (const n of opts.allowedNLegs) {
@@ -2066,9 +2143,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
           .sort().join('||');
         for (const r of symResults) {
           const sitesKey = r.bets.map(b => b.site).join('+');
-          const key = comboKey + '|' + coverKey + '|sym|' + r.placement + '|' + sitesKey + coverageKey(r);
-          const prev = bestPerCombo.get(key);
-          if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
+          offer(comboKey + '|' + coverKey + '|sym|' + r.placement + '|' + sitesKey, r);
         }
       });
 
@@ -2084,9 +2159,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
             .sort().join('||');
           for (const r of trySimultWithBoost(data, st.legs, orderedKeys, 'asym', opts)) {
             const sitesKey = r.bets.map(b => b.site).join('+');
-            const key = comboKey + '|asym|' + asymCoverKey + '|' + r.placement + '|' + sitesKey + coverageKey(r);
-            const prev = bestPerCombo.get(key);
-            if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
+            offer(comboKey + '|asym|' + asymCoverKey + '|' + r.placement + '|' + sitesKey, r);
           }
         }
       }
@@ -2107,9 +2180,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
           const alResults = trySimultWithBoost(data, legs, orderedKeys, 'asym-light', opts);
           for (const r of alResults) {
             const sitesKey = r.bets.map(b => b.site).join('+');
-            const key = comboKey + '|asym-light|' + s.anchorIdx + '|' + alCoverKey + '|' + r.placement + '|' + sitesKey + coverageKey(r);
-            const prev = bestPerCombo.get(key);
-            if (!prev || r.profit > prev.profit) bestPerCombo.set(key, r);
+            offer(comboKey + '|asym-light|' + s.anchorIdx + '|' + alCoverKey + '|' + r.placement + '|' + sitesKey, r);
           }
         }
       }
@@ -2473,16 +2544,28 @@ function computeSeq(data: any, opts: EngineOpts, prep: SeqPrep, progress: Progre
           if (opts.amountMode === 'mise_min_par_pari') X = Math.max(X, opts.amount * Math.max(...combos.map(c => c.B - 1)));
           else if (opts.amountMode === 'profit_net_min' || opts.amountMode === 'profit_brut') X = Math.max(X, opts.amount);
           if (!isFinite(X) || X <= 0) return;
+          const fbBets = (X: number): BetDetail[] => {
+            const profit = X / K;
+            const bets: BetDetail[] = combos.map(c => ({
+              legs: c.legs, site, odds: c.BGross, stake: X / (c.B - 1), betType: 'fb' as const, role: 'principal' as const, seqStep: 0,
+            }));
+            let kPrev = 1;
+            for (let i = 0; i < legList.length; i++) {
+              bets.push(...coverBets(i, profit * kPrev / (legList[i].E - 1)));
+              kPrev *= legList[i].bestK;
+            }
+            return bets;
+          };
+          let bets = fbBets(X);
+          // Mises minimales par site (v7.24.0) : toutes les mises sont proportionnelles à X.
+          const fMin = minStakeFactor(bets, opts);
+          if (fMin > 1) {
+            if (!stakesScalable(opts)) return;
+            X *= fMin;
+            bets = fbBets(X);
+          }
           const S = X * invFb;
           const profit = X / K;
-          const bets: BetDetail[] = combos.map(c => ({
-            legs: c.legs, site, odds: c.BGross, stake: X / (c.B - 1), betType: 'fb' as const, role: 'principal' as const, seqStep: 0,
-          }));
-          let kPrev = 1;
-          for (let i = 0; i < legList.length; i++) {
-            bets.push(...coverBets(i, profit * kPrev / (legList[i].E - 1)));
-            kPrev *= legList[i].bestK;
-          }
           pushResult(bets, profit, profit / S, bets.filter(b => b.betType === 'cash').reduce((s, b) => s + (b.liability ?? b.stake), 0));
           return;
         }
@@ -2534,8 +2617,15 @@ function computeSeq(data: any, opts: EngineOpts, prep: SeqPrep, progress: Progre
               return { site: cs.site, principal: false, stake, committed: part, net: part * (cs.e - 1), gross: stake * cs.oddsGross };
             })),
           ];
-          const S = seqUnitsScale(units, site, opts);
+          let S = seqUnitsScale(units, site, opts);
           if (!isFinite(S) || S <= 0) return null;
+          // Mises minimales par site (v7.24.0) : S relevé pour que chaque pari (combinés et
+          // couvertures, mises par unité de S) atteigne le minimum de son site.
+          const fMin = minStakeFactor(units.map(u => ({ site: u.site, stake: u.stake * S })), opts);
+          if (fMin > 1) {
+            if (!stakesScalable(opts)) return null;
+            S *= fMin;
+          }
 
           const bets: BetDetail[] = combos.map((c, ci) => ({
             legs: c.legs, site, odds: cBGross[ci], stake: comboUnit[ci] * S, betType: 'cash' as const, role: 'principal' as const, seqStep: 0,

@@ -204,7 +204,34 @@
 							<input type="checkbox" id="ff-cb-mission-conditional" checked onchange="setMissionCoverageToggle('conditional', this.checked)" />
 							Mission ou remboursé
 						</label>
+						<!-- Mission ou remboursé : issues max. par site qui remplissent la mission (v7.24.0) -->
+						<div class="ff-mcov-max" id="ff-mcov-max-wrap" title="Mission ou remboursé : nombre maximum d'issues jouées sur un même site avec des paris qui remplissent la mission (certaines promos n'acceptent qu'une issue par match). Ex. 1 : pas de Nul et Extérieur tous deux à la mission sur le même site. Les couvertures qui ne remplissent pas la mission ne comptent pas. Vide = pas de limite.">
+							<label class="ff-mcov-max-label" for="ff-mcov-max">Issues max. à la mission par site</label>
+							<div class="numinput numinput--sm">
+								<input type="number" id="ff-mcov-max" value="" min="1" step="1" placeholder="—"
+									oninput="setMaxMissionIssues(this.value)" onclick="this.select()" />
+								<div class="nbtn-wrap">
+									<button class="nbtn" onclick="var i=document.getElementById('ff-mcov-max'); if(!i.disabled){i.value=(parseInt(i.value)||0)+1; setMaxMissionIssues(i.value)}">▲</button>
+									<button class="nbtn" onclick="var i=document.getElementById('ff-mcov-max'); if(!i.disabled){var v=(parseInt(i.value)||0)-1; i.value=v>0?v:''; setMaxMissionIssues(i.value)}">▼</button>
+								</div>
+							</div>
+						</div>
 					</div>
+				</div>
+
+				<!-- Mises minimales par site (v7.24.0) -->
+				<div class="ff-field">
+					<div class="ff-label-row">
+						<label class="ff-label">Mises minimales</label>
+						<button id="ff-min-stakes-btn" class="ff-gear-btn" onclick="openMinStakes()" title="Mises minimales par site" aria-label="Mises minimales par site">
+							<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+						</button>
+					</div>
+					<label class="ff-toggle-label" title="Chaque pari placé sur un site (principal ou couverture) mise au moins le minimum de ce site : les mises du résultat sont relevées si besoin. Montants modifiables avec la roue crantée.">
+						<input type="checkbox" id="ff-cb-min-stakes" checked onchange="setMinStakesEnabled(this.checked)" />
+						Respecter les mises minimales des sites
+					</label>
+					<p id="ff-min-stakes-summary" class="ff-min-stakes-summary"></p>
 				</div>
 
 				<!-- Bouton calculer -->
@@ -266,6 +293,16 @@
 		<div class="ff-dialog-actions">
 			<button class="ff-btn ff-btn--sm" onclick="resetSeqTiming()">Valeurs par défaut</button>
 			<button class="ff-btn ff-btn--sm ff-btn--active" onclick="closeSeqTiming()">Fermer</button>
+		</div>
+	</dialog>
+
+	<!-- Mises minimales par site, roue crantée de « Mises minimales » (v7.24.0) -->
+	<dialog id="ff-min-stakes-dialog" class="ff-dialog" aria-labelledby="ff-min-stakes-title">
+		<h2 id="ff-min-stakes-title" class="ff-dialog-title">Mises minimales par site</h2>
+		<div id="ff-min-stakes-body"></div>
+		<div class="ff-dialog-actions">
+			<button class="ff-btn ff-btn--sm" onclick="resetMinStakes()">Valeurs par défaut</button>
+			<button class="ff-btn ff-btn--sm ff-btn--active" onclick="closeMinStakes()">Fermer</button>
 		</div>
 	</dialog>
 

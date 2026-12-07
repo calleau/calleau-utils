@@ -63,6 +63,12 @@ let _allowMissionConditional = true;
 // Pills des résultats (les deux cases cochées) : catégories affichées, remises à zéro à chaque calcul.
 let _mcovPillsShown = false;
 let _mcovPills = { guaranteed: true, conditional: true };
+// Mission ou remboursé : issues max. à la mission par site (v7.24.0), 0 = pas de limite.
+let _maxMissionIssues = 0;
+// Mises minimales par site (v7.24.0) : défauts dans assets/sites-informations.json (`min_stake`),
+// valeurs modifiées par l'utilisateur (null = pas de minimum, efface un défaut), case à cocher.
+let _minStakesOn = true;
+let _minStakesCustom: Record<string, number | null> = {};
 
 // ===== PREFS =====
 const PREFS_KEY = 'ff_prefs_v2';
@@ -88,6 +94,9 @@ function savePrefs() {
       allowAsym: _savedMethods ? _savedMethods.asym : _allowAsym,
       allowMissionGuaranteed: _allowMissionGuaranteed,
       allowMissionConditional: _allowMissionConditional,
+      maxMissionIssues: _maxMissionIssues,
+      minStakesOn: _minStakesOn,
+      minStakesCustom: _minStakesCustom,
       // Mode avancé : config de tous les sites déjà configurés, y compris ceux absents
       // du JSON courant (retrouvée quand le site revient).
       advSites: _advSites,
@@ -326,8 +335,15 @@ function buildEngineOpts(): EngineOpts {
     // Paire grisée : les deux catégories (le choix sauvegardé ne s'applique pas).
     allowMissionGuaranteed: !missionCoverageAvailable() || _allowMissionGuaranteed,
     allowMissionConditional: !missionCoverageAvailable() || _allowMissionConditional,
+    ...(maxMissionIssuesActive() ? { maxMissionIssuesPerSite: _maxMissionIssues } : {}),
+    ...(minStakesOpt() ? { minStakes: minStakesOpt()! } : {}),
     ...(seqTiming() ? { seqTiming: seqTiming()! } : {}),
   };
+}
+
+// Issues max. à la mission par site : seulement si « Mission ou remboursé » est disponible et coché.
+function maxMissionIssuesActive(): boolean {
+  return _maxMissionIssues > 0 && missionCoverageAvailable() && _allowMissionConditional;
 }
 
 // « Mission garantie / Mission ou remboursé » n'a de sens qu'en Cash, objectif Gagner ou
@@ -343,6 +359,134 @@ function missionCoverageAvailable(): boolean {
   const { cashObjective } = deriveAdvancedParams(sites);
   return (cashObjective === 'gagner' || cashObjective === 'perdre')
     && Object.values(sites).some(c => c.missions.some(m => m.importance === 'obligatoire' && m.objectif === cashObjective));
+}
+
+// ===== MISES MINIMALES PAR SITE (v7.24.0) =====
+
+// Mise minimale par défaut d'un site : `min_stake` de assets/sites-informations.json.
+function defaultMinStake(site: string): number | null {
+  const v = _sitesInfo?.[site]?.min_stake;
+  return typeof v === 'number' && v > 0 ? v : null;
+}
+
+// Mise minimale retenue : la valeur modifiée si elle existe (null = pas de minimum), sinon le défaut.
+function minStakeOf(site: string): number | null {
+  return site in _minStakesCustom ? _minStakesCustom[site] : defaultMinStake(site);
+}
+
+// Sites affichés : ceux du JSON chargé, plus ceux qui ont un minimum par défaut ou modifié.
+function minStakeSites(): string[] {
+  const set = new Set<string>(_data ? collectSites(_data) : []);
+  for (const s of Object.keys(_sitesInfo ?? {})) if (s !== 'default' && defaultMinStake(s) != null) set.add(s);
+  for (const s of Object.keys(_minStakesCustom)) set.add(s);
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+// EngineOpts.minStakes : minimums > 0, null si la case est décochée ou s'il n'y en a aucun.
+function minStakesOpt(): Record<string, number> | null {
+  if (!_minStakesOn) return null;
+  const out: Record<string, number> = {};
+  for (const s of minStakeSites()) {
+    const m = minStakeOf(s);
+    if (m != null && m > 0) out[s] = m;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function setMinStakesEnabled(val: boolean) {
+  _minStakesOn = val;
+  resetResults();
+  savePrefs();
+  updateMinStakesStatus();
+}
+
+// Valeur saisie : vide ou 0 = pas de minimum. Égale au défaut : plus considérée comme modifiée.
+function setMinStake(site: string, val: string) {
+  const n = parseFloat(String(val).replace(',', '.'));
+  const v = isFinite(n) && n > 0 ? n : null;
+  if (v === defaultMinStake(site)) delete _minStakesCustom[site];
+  else _minStakesCustom[site] = v;
+  resetResults();
+  savePrefs();
+  updateMinStakesStatus();
+}
+
+function resetMinStakes() {
+  _minStakesCustom = {};
+  resetResults();
+  savePrefs();
+  renderMinStakes();
+}
+
+function openMinStakes() {
+  const dlg = document.getElementById('ff-min-stakes-dialog') as HTMLDialogElement | null;
+  if (!dlg) return;
+  renderMinStakes();
+  dlg.showModal();
+}
+
+function closeMinStakes() {
+  (document.getElementById('ff-min-stakes-dialog') as HTMLDialogElement | null)?.close();
+}
+
+function renderMinStakes() {
+  const body = document.getElementById('ff-min-stakes-body');
+  if (!body) return;
+  const sites = minStakeSites();
+  const rows = sites.map(s => {
+    const def = defaultMinStake(s);
+    const cur = minStakeOf(s);
+    return `
+    <tr>
+      <td>${esc(s)}</td>
+      <td><input type="number" min="0" step="0.5" value="${cur ?? ''}" placeholder="—" oninput="setMinStake(${jsArg(s)}, this.value)" /></td>
+      <td>${def != null ? `défaut : ${fmt(def, def % 1 ? 2 : 0)} €` : ''}</td>
+    </tr>`;
+  }).join('');
+  body.innerHTML = `
+    <p class="ff-seq-timing-help">Chaque pari placé sur un site (principal ou couverture, Back ou Lay) mise au moins ce montant : sinon, toutes les mises du résultat sont relevées d'autant (perte relevée en proportion). En mise totale, un résultat qui ne les respecte pas est écarté. Vide = pas de minimum. Les valeurs modifiées sont gardées dans le navigateur.</p>
+    ${sites.length ? `<table class="ff-seq-timing-table ff-min-stakes-table">
+      <thead><tr><th>Site</th><th>Mise min. (€)</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>` : '<p class="ff-no-sites">Chargez un JSON pour voir les sites.</p>'}
+    <p id="ff-min-stakes-status" class="ff-seq-timing-help"></p>`;
+  updateMinStakesStatus();
+}
+
+// Résumé sous la case, état du dialogue et de la roue crantée.
+function updateMinStakesStatus() {
+  const custom = Object.keys(_minStakesCustom).length > 0;
+  const status = document.getElementById('ff-min-stakes-status');
+  if (status) status.textContent = custom ? 'Valeurs personnalisées.' : 'Valeurs par défaut.';
+  document.getElementById('ff-min-stakes-btn')?.classList.toggle('ff-gear-btn--custom', custom);
+  const summary = document.getElementById('ff-min-stakes-summary');
+  if (!summary) return;
+  // Sites du JSON chargé seulement (tous sans JSON).
+  const shown = _data ? collectSites(_data) : minStakeSites();
+  const list = shown.map(s => [s, minStakeOf(s)] as const).filter(([, m]) => m != null && m > 0)
+    .map(([s, m]) => `${s} : ${fmt(m!, m! % 1 ? 2 : 0)} €`);
+  summary.textContent = list.length ? list.join(' · ') : 'Aucune mise minimale pour ces sites.';
+  summary.classList.toggle('ff-toggle-label--disabled', !_minStakesOn);
+}
+
+// ===== ISSUES MAX. À LA MISSION PAR SITE (v7.24.0) =====
+
+function setMaxMissionIssues(val: string) {
+  const n = parseInt(val, 10);
+  _maxMissionIssues = isFinite(n) && n > 0 ? n : 0;
+  resetResults();
+  savePrefs();
+}
+
+// Grisé (et ignoré) sans « Mission ou remboursé » disponible et coché.
+function updateMaxMissionIssuesAvailability() {
+  const on = missionCoverageAvailable() && _allowMissionConditional;
+  const input = document.getElementById('ff-mcov-max') as HTMLInputElement | null;
+  if (input) {
+    input.disabled = !on;
+    if (document.activeElement !== input) input.value = _maxMissionIssues > 0 ? String(_maxMissionIssues) : '';
+  }
+  document.getElementById('ff-mcov-max-wrap')?.classList.toggle('ff-mcov-max--disabled', !on);
 }
 
 // ===== DURÉES DES MATCHS (séquentiel) =====
@@ -1176,6 +1320,7 @@ function updateMissionCoverageAvailability() {
     cb.checked = checked;
     cb.closest('.ff-toggle-label')?.classList.toggle('ff-toggle-label--disabled', !on);
   }
+  updateMaxMissionIssuesAvailability();
 }
 
 function setAdvancedMode(val: boolean) {
@@ -1644,6 +1789,7 @@ function onJsonChange() {
   }
   // Mode avancé : les missions prises en compte sont celles des sites du nouveau JSON.
   updateMissionCoverageAvailability();
+  updateMinStakesStatus();
   (document.getElementById('ff-calc-btn') as HTMLButtonElement).disabled = !_data;
 }
 
@@ -1705,6 +1851,12 @@ window.setSeqMargin = setSeqMargin;
 window.addSeqSport = addSeqSport;
 window.removeSeqSport = removeSeqSport;
 window.resetSeqTiming = resetSeqTiming;
+window.setMaxMissionIssues = setMaxMissionIssues;
+window.setMinStakesEnabled = setMinStakesEnabled;
+window.setMinStake = setMinStake;
+window.resetMinStakes = resetMinStakes;
+window.openMinStakes = openMinStakes;
+window.closeMinStakes = closeMinStakes;
 window.setAdvancedMode = setAdvancedMode;
 window.setSite = setSite;
 window.stepAmount = stepAmount;
@@ -1770,6 +1922,9 @@ function downloadDebugJson() {
       allowAsym: _allowAsym,
       allowMissionGuaranteed: _allowMissionGuaranteed,
       allowMissionConditional: _allowMissionConditional,
+      maxMissionIssues: _maxMissionIssues,
+      minStakesOn: _minStakesOn,
+      minStakesCustom: _minStakesCustom,
       advSites: _advSites,
     },
     engineOpts: opts,
@@ -1813,6 +1968,9 @@ function downloadDebugStateJson() {
       allowAsym: _allowAsym,
       allowMissionGuaranteed: _allowMissionGuaranteed,
       allowMissionConditional: _allowMissionConditional,
+      maxMissionIssues: _maxMissionIssues,
+      minStakesOn: _minStakesOn,
+      minStakesCustom: _minStakesCustom,
       advSites: _advSites,
     },
     engineOpts: opts,
@@ -1852,6 +2010,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     _allowMissionConditional = prefs.allowMissionConditional !== false || !_allowMissionGuaranteed;
   }
   if (prefs.seqTiming && Array.isArray(prefs.seqTiming.sports) && prefs.seqTiming.default) _seqTimingCustom = prefs.seqTiming;
+  // v7.24.0 : issues max. à la mission par site, mises minimales par site.
+  if (Number.isInteger(prefs.maxMissionIssues) && prefs.maxMissionIssues > 0) _maxMissionIssues = prefs.maxMissionIssues;
+  if (prefs.minStakesOn === false) {
+    _minStakesOn = false;
+    const cb = document.getElementById('ff-cb-min-stakes') as HTMLInputElement | null;
+    if (cb) cb.checked = false;
+  }
+  if (prefs.minStakesCustom && typeof prefs.minStakesCustom === 'object') {
+    for (const [s, v] of Object.entries(prefs.minStakesCustom)) {
+      if (v === null || (typeof v === 'number' && v > 0)) _minStakesCustom[s] = v as number | null;
+    }
+  }
   if (prefs.betType) setBetType(prefs.betType);
   if (prefs.simpleCashObjective) setObjective(prefs.simpleCashObjective);
 
@@ -1943,6 +2113,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       _seqTimingDefault = t as SeqTiming;
     }
     updateSeqTimingStatus();
+    updateMinStakesStatus(); // défauts (min_stake) connus maintenant
   } catch (e: any) {
     const errEl = document.getElementById('ff-json-error')!;
     errEl.textContent = `Erreur : impossible de charger les fichiers de config (${e.message}). Ouvrez la page via un serveur local.`;

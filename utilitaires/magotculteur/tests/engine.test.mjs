@@ -164,6 +164,47 @@ for (const s of scenarios) {
       });
     });
 
+    // Issues max. par site (v7.24.0) : un résultat « ou remboursé » n'a pas plus d'issues dont un
+    // pari remplit une mission Gagner / Perdre du site que le maximum.
+    const issueKey = b => b.legs.map(l => `${l.eventKey}|${l.marketName}|${l.outcomeName}|${l.betType}`).join('*');
+    const missionIssues = r => {
+      const per = {};
+      for (const { site, m } of covMissions()) for (const b of r.bets) if (meets(b, site, m)) (per[site] ||= new Set()).add(issueKey(b));
+      return Math.max(0, ...Object.values(per).map(x => x.size));
+    };
+    it('issues max. par site (ou remboursé)', () => {
+      const max = o.maxMissionIssuesPerSite ?? 0;
+      if (!(max > 0)) return;
+      every(results, 'issues max.', r => r.missionGuaranteed === false && missionIssues(r) > max ? `${missionIssues(r)} issues à la mission sur un site (max. ${max})` : null);
+    });
+
+    // Mises minimales par site (v7.24.0) : tout pari placé sur le site, principal ou couverture.
+    it('mises minimales par site', () => {
+      if (!o.minStakes) return;
+      every(results, 'mise min.', r => {
+        const b = r.bets.find(x => x.stake < (o.minStakes[x.site] ?? 0) - 1e-6);
+        return b ? `${b.site} : ${b.stake.toFixed(2)} € < ${o.minStakes[b.site]} €` : null;
+      });
+    });
+
+    if (s.name === 'cash-issues-max') {
+      it('issues max. : sans la limite, des résultats ont deux issues à la mission sur Betclic', () => {
+        const free = eng.compute(fx.data, { ...o, maxMissionIssuesPerSite: 0 });
+        assert.ok(free.some(r => missionIssues(r) > 1), 'scénario sans effet');
+        assert.ok(results.length < free.length, `${results.length} résultats avec la limite, ${free.length} sans`);
+      });
+    }
+    if (s.name === 'cash-mise-min-site' || s.name === 'fb-mise-min-site') {
+      it('mise min. : sans elle, des paris PIWIx sous 7 €', () => {
+        const free = eng.compute(fx.data, { ...o, minStakes: undefined });
+        assert.ok(free.some(r => r.bets.some(b => b.site === 'PIWIx' && b.stake < 7 - 1e-6)), 'scénario sans effet');
+      });
+      it('mise min. : impossible en mise totale si un pari PIWIx est en dessous', () => {
+        const tot = eng.compute(fx.data, { ...o, amountMode: 'mise_totale', amount: 10 });
+        every(tot, 'mise totale', r => r.bets.some(b => b.site === 'PIWIx' && b.stake < 7 - 1e-6) ? 'pari PIWIx sous 7 €' : null);
+      });
+    }
+
     if (s.name === 'cash-gagner' || s.name === 'cash-perdre') {
       it('mission garantie / ou remboursé : chaque case ne garde que sa catégorie', () => {
         assert.ok(results.some(r => r.missionGuaranteed) && results.some(r => r.missionGuaranteed === false), 'une seule catégorie');

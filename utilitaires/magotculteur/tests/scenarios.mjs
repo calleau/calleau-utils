@@ -93,4 +93,28 @@ export const scenarios = [
       sites: { Betclic: site({ missions: [mission({ id: 'simple_main', montant: 5, objectif: 'gagner', coteMin: 2 })] }) },
     }),
   },
+  {
+    name: 'cash-issues-max', fixture: mc,
+    doc: 'Cash « gagner », mission Betclic (cote 2,5 : Nul et Arsenal y suffisent), ou remboursé seul, une issue max. par site',
+    opts: fx => opts(fx, {
+      allowedNLegs: [1], allowSeq: false, amount: 5, cashObjective: 'gagner', sites: crossSites(false),
+      allowMissionGuaranteed: false, maxMissionIssuesPerSite: 1,
+    }),
+  },
+  {
+    name: 'cash-mise-min-site', fixture: vp,
+    doc: 'Cash « gagner », mission VBET, mise min. 7 € sur PIWIx (Back et Lay), simultané + séquentiel',
+    opts: fx => opts(fx, {
+      allowedNLegs: [1, 2], cashObjective: 'gagner', minStakes: { PIWIx: 7 },
+      sites: { PIWIx: site(), VBET: site({ missions: [mission({ objectif: 'gagner' })] }) },
+    }),
+  },
+  {
+    name: 'fb-mise-min-site', fixture: vp,
+    doc: 'Freebet 10 € VBET en priorité 1, mise fb min. par pari, mise min. 7 € sur PIWIx, simultané + séquentiel',
+    opts: fx => opts(fx, {
+      betType: 'fb', allowedNLegs: [1, 2], minStakes: { PIWIx: 7 },
+      sites: { PIWIx: site(), VBET: site({ freebetAmount: 10, freebetPriority: 1 }) },
+    }),
+  },
 ].map(s => ({ ...s, build: () => { const fx = fixture(s.fixture); return { fx, o: s.opts(fx) }; } }));
