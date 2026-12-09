@@ -124,6 +124,17 @@ export function eventDisplayName(eventKey: string, event: any): string {
   return m ? m[1] : eventKey;
 }
 
+/**
+ * Nom d'un événement dans un résultat. Tournoi (golf, v7.25.2) : suivi du ou des participants
+ * pariés dans ce résultat (« Open de Maurice — Casey Jarvis ») ; match : eventDisplayName.
+ */
+export function resultEventLabel(eventKey: string, event: any, bets: { legs: { eventKey: string; outcomeName: string }[] }[]): string {
+  const name = event ? eventDisplayName(eventKey, event) : eventKey;
+  if (event?.type !== 'competition') return name;
+  const picks = [...new Set(bets.flatMap(b => b.legs.filter(l => l.eventKey === eventKey).map(l => l.outcomeName)))];
+  return picks.length ? `${name} — ${picks.join(', ')}` : name;
+}
+
 export function formatDate(dt: string | null | undefined): string {
   if (!dt) return '';
   try {

@@ -1,5 +1,5 @@
 import EngineWorker from './worker.ts?worker';
-import { collectSites, eventDisplayName, formatDate, getBackOdds, getLayInfo } from './engine';
+import { collectSites, eventDisplayName, formatDate, getBackOdds, getLayInfo, resultEventLabel } from './engine';
 import bugOffUrl from '../../../assets/icons/bug-off.svg?url';
 import bugUrl from '../../../assets/icons/bug.svg?url';
 import * as Links from './links';
@@ -621,10 +621,8 @@ function resultDatesHtml(r: CoveringSetResult): string {
 }
 
 function resultEventsHtml(r: CoveringSetResult): string {
-  return sortedEventKeys(r).map(ek => {
-    const ev = _data?.[ek];
-    return `<span>${esc(ev ? eventDisplayName(ek, ev) : ek)}</span>`;
-  }).join('');
+  // Tournoi (golf) : nom du tournoi suivi du golfeur parié
+  return sortedEventKeys(r).map(ek => `<span>${esc(resultEventLabel(ek, _data?.[ek], r.bets))}</span>`).join('');
 }
 
 function resultMarketsHtml(r: CoveringSetResult): string {
@@ -1039,8 +1037,9 @@ function renderPage() {
     if (!passesColFilters(r)) return false;
     if (!q) return true;
     return r.eventKeys.some(ek => {
+      // Tournoi : le golfeur parié se cherche aussi
       const ev = _data?.[ek];
-      return ev && eventDisplayName(ek, ev).toLowerCase().includes(q);
+      return ev && resultEventLabel(ek, ev, r.bets).toLowerCase().includes(q);
     });
   });
   _filteredResults = filtered;
