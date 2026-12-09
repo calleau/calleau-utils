@@ -142,7 +142,12 @@ function jsArg(s: any): string {
   return esc(JSON.stringify(String(s)));
 }
 
-function fmt(n: number, d = 2): string { return Number(n).toFixed(d).replace('.', ','); }
+// Nombre affiché à la française : virgule décimale, espace insécable entre les milliers (v7.27.1) : 3345565.07 → « 3 345 565,07 »
+function fmt(n: number, d = 2): string {
+  const [int, dec] = Number(n).toFixed(d).split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return dec !== undefined ? `${grouped},${dec}` : grouped;
+}
 
 function rateClass(rate: number, isCash: boolean): string {
   if (isCash) {

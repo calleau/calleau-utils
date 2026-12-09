@@ -690,6 +690,8 @@ M1 C (S2)
 L'affichage des résultats doit se faire dans un tableau dont chaque ligne contient un covering set. Il est possible d'ouvrir le détail d'une ligne pour voir les différents paris qui sont placés pour ce covering set.
 Pour chaque pari, le détail affiche son « Gain » : le montant crédité si ce pari gagne (mise × cote ; en freebet la mise n'est pas rendue, soit mise × (cote − 1) ; pour un Lay, la liability rendue plus la mise moins la commission).
 
+Les nombres sont affichés à la française (v7.27.1) : virgule décimale et espace entre les milliers (« 3 345 565,07 € »). Les liens vers Calc-couverture et Couv-Seq gardent des nombres sans espace.
+
 Pour chaque ligne il faut afficher les informations suivantes : 
 - Méthodes
 - Nb event(s)
