@@ -600,5 +600,14 @@
 			{ "market": "HT/FT", "issue": "2/2", "betType": "Lay" },
 			{ "market": "Combi_HT/FT", "issue": "2/2", "betType": "Lay" }
 		]
+	},
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Vainqueur", "issue": "/^(.+)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Vainqueur", "issue": "$1", "betType": "Lay" }
+		]
 	}
 ]

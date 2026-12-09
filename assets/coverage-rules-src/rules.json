@@ -113,5 +113,14 @@
 	{ "sides": ["HT/FT X/2", "~HT/FT X/2"] },
 	{ "sides": ["HT/FT 2/1", "~HT/FT 2/1"] },
 	{ "sides": ["HT/FT 2/X", "~HT/FT 2/X"] },
-	{ "sides": ["HT/FT 2/2", "~HT/FT 2/2"] }
+	{ "sides": ["HT/FT 2/2", "~HT/FT 2/2"] },
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Vainqueur", "issue": "/^(.+)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Vainqueur", "issue": "$1", "betType": "Lay" }
+		]
+	}
 ]

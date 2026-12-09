@@ -221,6 +221,8 @@ Côté moteur (`getCoverSets`) :
 - les cover sets de plus de 4 issues (`MAX_SIDES_IN_COMBO`) ne servent qu'en simple match, pas en combiné (`getComboCoverSets`) ;
 - ils sont calculés une fois par match et par calcul (v7.17.0) : cache par objet des cotes → objet des règles → match (`WeakMap`, libéré avec les données d'un calcul), ensembles gelés (`Object.freeze`) pour qu'aucun appelant ne les modifie.
 
+**Vainqueur d'un tournoi** (golf, v7.25.0) : règle écrite à la main dans `rules.json` (regex) : côté A = Back de n'importe quelle issue du marché `Vainqueur` (`/^(.+)$/`), côté B = Lay de la même issue (`$1`). Un tournoi a ~150 issues : pas de partition en Back seul, la couverture passe par un exchange.
+
 **Mi-temps / fin de match** : marchés `HT/FT` et `Combi_HT/FT` (myCombi Betclic), issues `1/1` … `2/2` (mi-temps / fin de match), équivalents issue par issue. Partition à 9 issues, et chaque issue contre son Lay.
 
 **Résultat d'une mi-temps** (Betclic) : marchés `1X2 MT1` (1ère mi-temps seule) et `1X2 MT2` (2ème mi-temps seule), issues `1` / `X` / `2`. Chacun forme une partition à 3 issues (Lay : règle générique Back/Lay). `1X2 MT1` est aussi relié au marché `HT/FT` : une issue `1X2 MT1` vaut les 3 issues `HT/FT` de même résultat à la mi-temps (`1X2 MT1|1` = `1/1` + `1/X` + `1/2`). D'où 6 partitions mixtes (remplacer 1 ou 2 des 3 blocs `HT/FT` par l'issue `1X2 MT1` correspondante), à 5 ou 7 issues donc en simple match uniquement. `1X2 MT2` n'a pas d'équivalent (le résultat de la 2ème mi-temps seule ne se déduit pas du `HT/FT`).
