@@ -117,12 +117,59 @@
 .ff-site-btns-wrap {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px;
+	gap: 10px; /* place pour le halo du site actif */
 }
 
-.ff-site-btn {
+/* Boutons aux couleurs des sites (v7.26.1), comme la page de récupération de Betxtractor-3000 :
+   inactif neutre avec une pastille de couleur, actif plein aux couleurs du site avec coche et halo.
+   --site-edge : contour lisible en clair et en sombre. Couleurs : variables --site-* de theme.css. */
+.ff-btn.ff-site-btn {
+	--site-bg: var(--c-primary); --site-text: #fff; --site-edge: var(--c-primary);
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
 	font-size: 0.82rem;
-	padding: 4px 10px;
+	padding: 5px 14px 5px 10px;
+	border-radius: 999px;
+}
+.ff-btn.ff-site-btn--bet365     { --site-bg: var(--site-bet365-bg);     --site-text: var(--site-bet365-text);     --site-edge: var(--site-bet365-bg); }
+.ff-btn.ff-site-btn--betclic    { --site-bg: var(--site-betclic-bg);    --site-text: var(--site-betclic-text);    --site-edge: var(--site-betclic-bg); }
+.ff-btn.ff-site-btn--betify     { --site-bg: var(--site-betify-bg);     --site-text: var(--site-betify-text);     --site-edge: var(--site-betify-bg); }
+.ff-btn.ff-site-btn--betsson    { --site-bg: var(--site-betsson-bg);    --site-text: var(--site-betsson-text);    --site-edge: var(--site-betsson-text); }
+.ff-btn.ff-site-btn--bwin       { --site-bg: var(--site-bwin-bg);       --site-text: var(--site-bwin-text);       --site-edge: var(--site-bwin-bg); }
+.ff-btn.ff-site-btn--daznbet    { --site-bg: var(--site-daznbet-bg);    --site-text: var(--site-daznbet-text);    --site-edge: #c8d000; }
+.ff-btn.ff-site-btn--feelingbet { --site-bg: var(--site-feelingbet-bg); --site-text: var(--site-feelingbet-text); --site-edge: var(--site-feelingbet-text); }
+.ff-btn.ff-site-btn--olybet     { --site-bg: var(--site-olybet-bg);     --site-text: var(--site-olybet-text);     --site-edge: var(--site-olybet-text); }
+.ff-btn.ff-site-btn--piwix      { --site-bg: var(--site-piwix-bg);      --site-text: var(--site-piwix-text);      --site-edge: var(--site-piwix-text); }
+.ff-btn.ff-site-btn--pmu        { --site-bg: var(--site-pmu-bg);        --site-text: var(--site-pmu-text);        --site-edge: #2e8a7f; }
+.ff-btn.ff-site-btn--psel       { --site-bg: var(--site-psel-bg);       --site-text: var(--site-psel-text);       --site-edge: #3d7fd1; }
+.ff-btn.ff-site-btn--pokerstars { --site-bg: var(--site-pokerstars-bg); --site-text: var(--site-pokerstars-text); --site-edge: var(--site-pokerstars-bg); }
+.ff-btn.ff-site-btn--unibet     { --site-bg: var(--site-unibet-bg);     --site-text: var(--site-unibet-text);     --site-edge: var(--site-unibet-bg); }
+.ff-btn.ff-site-btn--vbet       { --site-bg: var(--site-vbet-bg);       --site-text: var(--site-vbet-text);       --site-edge: var(--site-vbet-bg); }
+.ff-btn.ff-site-btn--winamax    { --site-bg: var(--site-winamax-bg);    --site-text: var(--site-winamax-text);    --site-edge: var(--site-winamax-text); }
+/* Inactif : neutre, seule une pastille de couleur rappelle le site */
+.ff-btn.ff-site-btn::before {
+	content: '';
+	width: 10px; height: 10px;
+	border-radius: 50%;
+	background: var(--site-edge);
+	flex: none;
+}
+.ff-btn.ff-site-btn:hover { color: var(--color-text); border-color: var(--site-edge); }
+/* Actif : plein aux couleurs du site, coche et halo */
+.ff-btn.ff-site-btn.ff-btn--active,
+.ff-btn.ff-site-btn.ff-btn--active:hover {
+	background: var(--site-bg);
+	color: var(--site-text);
+	border-color: var(--site-bg);
+	box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--site-edge);
+}
+.ff-btn.ff-site-btn.ff-btn--active::before {
+	content: '✓';
+	width: auto; height: auto;
+	background: none;
+	font-size: 0.85rem;
+	line-height: 1;
 }
 
 .ff-no-sites {

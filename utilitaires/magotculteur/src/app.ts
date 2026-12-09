@@ -1805,8 +1805,9 @@ function updateSiteSelect(sites: string[]) {
   const pool = visibleSites.length > 0 ? visibleSites : sites;
   if (pool.includes(_preferredSimpleSite)) _simpleSite = _preferredSimpleSite;
   else if (!pool.includes(_simpleSite)) _simpleSite = pool[0] ?? '';
+  // Couleurs du site (v7.26.1) : classe ff-site-btn--<site> (« PIWIx » → piwix), comme les pastilles de Betxtractor-3000
   wrap.innerHTML = pool.map(s => `
-    <button class="ff-site-btn ff-btn${s === _simpleSite ? ' ff-btn--active' : ''}"
+    <button class="ff-site-btn ff-site-btn--${esc(s.toLowerCase().replace(/[^a-z0-9]/g, ''))} ff-btn${s === _simpleSite ? ' ff-btn--active' : ''}"
       data-site="${esc(s)}" onclick="setSite(${jsArg(s)})">${esc(s)}</button>`).join('');
 
   // Refresh advanced mode panel if active

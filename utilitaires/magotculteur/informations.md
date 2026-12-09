@@ -75,6 +75,7 @@ Dans le mode simple il n'y a que les paramètres suivants. Ces paramètres n'app
 ##### Site principal
 Selecteur (radio-group boutons)
 Contient tous les sites présents dans le JSON.
+Couleurs des sites (v7.26.1), comme la page de récupération de Betxtractor-3000 : un bouton inactif est neutre avec une pastille à la couleur du site ; le site choisi est plein aux couleurs du site (fond et texte de `theme.css`), avec une coche et un halo.
 
 ##### Montant misé
 Selecteur (radio-group boutons)
