@@ -221,7 +221,7 @@ Côté moteur (`getCoverSets`) :
 - les cover sets de plus de 4 issues (`MAX_SIDES_IN_COMBO`) ne servent qu'en simple match, pas en combiné (`getComboCoverSets`) ;
 - ils sont calculés une fois par match et par calcul (v7.17.0) : cache par objet des cotes → objet des règles → match (`WeakMap`, libéré avec les données d'un calcul), ensembles gelés (`Object.freeze`) pour qu'aucun appelant ne les modifie.
 
-**Vainqueur d'un tournoi** (golf, v7.25.0) : règle écrite à la main dans `rules.json` (regex) : côté A = Back de n'importe quelle issue du marché `Vainqueur` (`/^(.+)$/`), côté B = Lay de la même issue (`$1`). Un tournoi a ~150 issues : pas de partition en Back seul, la couverture passe par un exchange.
+**Vainqueur d'un tournoi** (golf, v7.25.0) : règle écrite à la main dans `rules.json` (regex) : côté A = Back de n'importe quelle issue du marché `Vainqueur` (`/^(.+)$/`), côté B = Lay de la même issue (`$1`). Un tournoi a ~150 issues : pas de partition en Back seul, la couverture passe par un exchange. Nom affiché (v7.25.1) : `eventDisplayName` rend `nom_event` pour un événement `type: 'competition'` (ses `opponents` sont les golfeurs) ; `issueLabelText` laisse l'issue telle quelle (pas de « 1 » / « 2 » traduits en participant).
 
 **Mi-temps / fin de match** : marchés `HT/FT` et `Combi_HT/FT` (myCombi Betclic), issues `1/1` … `2/2` (mi-temps / fin de match), équivalents issue par issue. Partition à 9 issues, et chaque issue contre son Lay.
 

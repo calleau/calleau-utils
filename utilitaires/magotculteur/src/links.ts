@@ -15,7 +15,8 @@ export interface LinkContext {
 // Libellé texte d'une issue ("1" → nom de l'équipe, "1/X", écart de buts…).
 export function issueLabelText(data: any, outcomeName: string, eventKey: string): string {
   const opp = data?.[eventKey]?.opponents;
-  if (!opp) return outcomeName;
+  // Tournoi (golf) : l'issue est déjà le nom du participant ; ses opposants ne sont pas « équipe 1 / 2 »
+  if (!opp || data?.[eventKey]?.type === 'competition') return outcomeName;
   const k = outcomeName.trim();
   const side = (s: string) => s === '1' ? String(opp['1'] ?? s) : s === '2' ? String(opp['2'] ?? s) : 'Nul';
   if (k === '1' || k === '2' || k === 'X') return side(k);

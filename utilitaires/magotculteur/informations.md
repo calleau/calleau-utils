@@ -711,7 +711,7 @@ Contient le nb d'events distincts qui sont utilisés dans ce covering set
 Pour chaque ligne d'events, affiche la date de l'event en question
 
 ### Event(s)
-Pour chaque event dans le covering set affiche une ligne avec le nom de l'event
+Pour chaque event dans le covering set affiche une ligne avec le nom de l'event : « Équipe 1 vs Équipe 2 » pour un match, le nom du tournoi pour un tournoi (golf, v7.25.1 : « Open de Maurice », et non ses ~150 golfeurs mis bout à bout ; le golfeur parié est dans le détail du pari, « Vainqueur Casey Jarvis »).
 
 ### Marché(s)
 Pour chaque ligne d'events, affiche les marchés qui sont utilisés

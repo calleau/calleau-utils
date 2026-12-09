@@ -112,6 +112,8 @@ export function collectSites(data: any): string[] {
 }
 
 export function eventDisplayName(eventKey: string, event: any): string {
+  // Tournoi (golf, v7.25.1) : son nom, pas ses ~150 participants mis bout à bout avec « vs »
+  if (event?.type === 'competition' && event.nom_event) return String(event.nom_event);
   if (Array.isArray(event.opponents) && event.opponents.length >= 2)
     return event.opponents.join(' vs ');
   if (event.opponents && typeof event.opponents === 'object') {
