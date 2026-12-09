@@ -632,6 +632,30 @@ function resultMarketsHtml(r: CoveringSetResult): string {
   }).join('');
 }
 
+// Sites supplémentaires (v7.27.0) : sites du cover set autres que le ou les sites principaux
+// (ceux des paris « principal » ; à défaut, le site principal du mode simple).
+function resultExtraSites(r: CoveringSetResult): string[] {
+  const principal = new Set(r.bets.filter(b => b.role === 'principal').map(b => b.site));
+  if (!principal.size && !_advancedMode && _simpleSite) principal.add(_simpleSite);
+  return [...new Set(r.bets.map(b => b.site))].filter(s => !principal.has(s)).sort();
+}
+
+function siteNamePill(name: string): string {
+  return `<span class="ff-site-pill" data-site="${esc(name.toLowerCase())}">${esc(name)}</span>`;
+}
+
+function resultExtraSitesHtml(r: CoveringSetResult): string {
+  const sites = resultExtraSites(r);
+  return sites.length ? sites.map(siteNamePill).join('') : '<span class="ff-td-muted">–</span>';
+}
+
+// Options du filtre « Autres sites » : tous les sites du JSON (et ceux des résultats, au cas où)
+function extraSitesFilterOptions(): string[] {
+  const all = new Set<string>(_data ? collectSites(_data) : []);
+  for (const r of _results) for (const s of resultExtraSites(r)) all.add(s);
+  return [...all].sort();
+}
+
 function resultOddsFor(r: CoveringSetResult, role: 'principal' | 'cover'): number[] {
   return r.bets.filter(b => b.role === role).map(b => b.odds);
 }
@@ -766,6 +790,12 @@ const COL_FILTER_DEFS: Record<string, any> = {
     label: 'Date (tous les matchs)',
     getValue: (r: CoveringSetResult) => resultTimeRange(r),
   },
+  // Tous cochés par défaut ; un site décoché retire les cover sets qui l'utilisent en site supplémentaire
+  extraSites: {
+    type: 'sites',
+    label: 'Autres sites',
+    getValue: (r: CoveringSetResult) => resultExtraSites(r),
+  },
   paris: {
     type: 'num',
     label: 'Paris',
@@ -810,6 +840,7 @@ function isColFilterActive(col: string): boolean {
   if (f.type === 'num') return f.min !== null || f.max !== null || f.exact !== null;
   if (f.type === 'set') return f.values.size > 0 && f.values.size < COL_FILTER_DEFS[col]?.options?.length;
   if (f.type === 'date') return f.from !== null || f.to !== null;
+  if (f.type === 'sites') return f.excluded.size > 0;
   return false;
 }
 
@@ -837,6 +868,8 @@ function passesColFilters(r: CoveringSetResult): boolean {
       const [first, last] = val as [number, number];
       if (f.from !== null && first < f.from) return false;
       if (f.to !== null && last > f.to) return false;
+    } else if (f.type === 'sites') {
+      if ((val as string[]).some(s => f.excluded.has(s))) return false;
     }
   }
   return true;
@@ -865,6 +898,11 @@ function applyColFilterFromPopover(col: string) {
     const from = parse('ff-cfp-from'), to = parse('ff-cfp-to');
     if (from === null && to === null) delete _colFilters[col];
     else _colFilters[col] = { type: 'date', from, to };
+  } else if (def.type === 'sites') {
+    // On garde les sites décochés : un site absent de la liste (nouveau JSON) reste accepté
+    const excluded = new Set([...document.querySelectorAll('#ff-cfp-body input[type=checkbox]:not(:checked)')].map(cb => (cb as HTMLInputElement).value));
+    if (excluded.size === 0) delete _colFilters[col];
+    else _colFilters[col] = { type: 'sites', excluded };
   }
   closeColFilterPopover();
   renderPage();
@@ -889,6 +927,19 @@ function openColFilterPopover(col: string, anchorEl: HTMLElement) {
         <input type="checkbox" value="${esc(o.value)}" ${active.has(o.value) ? 'checked' : ''}/>
         ${esc(o.label)}
       </label>`).join('');
+  } else if (def.type === 'sites') {
+    const excluded: Set<string> = f?.excluded ?? new Set();
+    const options = extraSitesFilterOptions();
+    inner = options.length
+      ? `<div class="ff-cfp-quick">
+          <button type="button" class="ff-link-btn" onclick="setAllColFilterChecks(true)">Tout cocher</button>
+          <button type="button" class="ff-link-btn" onclick="setAllColFilterChecks(false)">Tout décocher</button>
+        </div>` + options.map(s => `
+      <label class="ff-cfp-check-lbl">
+        <input type="checkbox" value="${esc(s)}" ${excluded.has(s) ? '' : 'checked'}/>
+        ${siteNamePill(s)}
+      </label>`).join('')
+      : '<p class="ff-no-sites">Aucun site.</p>';
   } else if (def.type === 'date') {
     inner = `
       <div class="ff-cfp-row"><label class="ff-cfp-lbl">Après</label><input id="ff-cfp-from" class="ff-cfp-input" type="datetime-local" value="${toDatetimeLocal(f?.from)}"/></div>
@@ -918,6 +969,10 @@ function openColFilterPopover(col: string, anchorEl: HTMLElement) {
       });
     });
   }, 0);
+}
+
+function setAllColFilterChecks(checked: boolean) {
+  document.querySelectorAll('#ff-cfp-body input[type=checkbox]').forEach(cb => { (cb as HTMLInputElement).checked = checked; });
 }
 
 function closeColFilterPopover() {
@@ -981,6 +1036,7 @@ function buildTableRow(r: CoveringSetResult, idx: number): string {
     <div class="ff-td ff-td-mono ff-td-date">${resultDatesHtml(r)}</div>
     <div class="ff-td ff-td-events">${resultEventsHtml(r)}</div>
     <div class="ff-td ff-td-muted ff-td-events">${resultMarketsHtml(r)}</div>
+    <div class="ff-td ff-td-sites">${resultExtraSitesHtml(r)}</div>
     <div class="ff-td ff-td-center">${r.bets.length}</div>
     <div class="ff-td ff-td-mono">${esc(cashStr)}</div>
     <div class="ff-td ff-td-mono">${esc(formatOddsRange(resultOddsFor(r, 'principal')))}</div>
@@ -1061,6 +1117,7 @@ function renderPage() {
     ${thFilter('date', 'Date', '', true)}
     <div class="ff-th">Événement(s)</div>
     <div class="ff-th">Marchés</div>
+    ${thFilter('extraSites', 'Autres sites')}
     ${thFilter('paris', 'Paris', 'ff-th-center')}
     ${thFilter('cash', 'Cash engagé')}
     ${thFilter('coteOblig', 'Cotes oblig.', 'ff-th-center')}
@@ -1874,6 +1931,7 @@ window.openColFilterPopover = openColFilterPopover;
 window.closeColFilterPopover = closeColFilterPopover;
 window.clearColFilter = clearColFilter;
 window.clearAllColFilters = clearAllColFilters;
+window.setAllColFilterChecks = setAllColFilterChecks;
 window.setSort = setSort;
 window.applyColFilterFromPopover = applyColFilterFromPopover;
 

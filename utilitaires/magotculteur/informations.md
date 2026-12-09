@@ -696,6 +696,7 @@ Pour chaque ligne il faut afficher les informations suivantes :
 - Date event(s)
 - Event(s)
 - Marché(s)
+- Autres sites
 - Nb paris
 - Cash engagé
 - Cotes
@@ -716,6 +717,10 @@ Pour chaque event dans le covering set affiche une ligne avec le nom de l'event 
 
 ### Marché(s)
 Pour chaque ligne d'events, affiche les marchés qui sont utilisés
+
+### Autres sites
+Affiche les sites supplémentaires du covering set (v7.27.0) : ceux de ses paris, sauf le ou les sites principaux (sites des paris principaux, soit le site principal en mode simple et les sites obligatoires en mode avancé). Chaque site est une pastille à ses couleurs. « – » si tout est joué sur le site principal.
+Filtre : la liste de tous les sites du JSON, tous cochés par défaut (avec « Tout cocher » / « Tout décocher »). Décocher un site retire les covering sets qui l'utilisent comme site supplémentaire. Tout décocher ne garde que les covering sets joués entièrement sur le ou les sites principaux.
 
 ### Nb paris
 Affiche le nombre de paris au total utilisés pour ce covering set
@@ -747,6 +752,8 @@ Chaque colonne du tableau de résultats propose un filtre. Le filtre "Méthode" 
 - Simult. · Multi · Asym. lég.
 - Simult. · Uni · Asym.
 - Simult. · Multi · Asym.
+
+Le filtre "Autres sites" (v7.27.0) est décrit avec sa colonne.
 
 ## Architecture technique
 ### Moteur de calcul
