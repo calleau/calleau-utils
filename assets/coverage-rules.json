@@ -609,5 +609,41 @@
 		"B": [
 			{ "market": "Vainqueur", "issue": "$1", "betType": "Lay" }
 		]
+	},
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Top 5", "issue": "/^(.+)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Top 5", "issue": "$1", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Top 10", "issue": "/^(.+)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Top 10", "issue": "$1", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Top 20", "issue": "/^(.+)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Top 20", "issue": "$1", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 2,
+		"A": [
+			{ "market": "Leader 1er tour", "issue": "/^(.+)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Leader 1er tour", "issue": "$1", "betType": "Lay" }
+		]
 	}
 ]
