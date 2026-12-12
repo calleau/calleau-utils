@@ -37,6 +37,7 @@
 		data: null, conn: { status: 'checking' }, busy: false, onlyValid: true,
 		// Enregistrement dans Cotorico (v1.3.0) : seulement si le compte y est ADMIN (GET /api/pari-perso = 200)
 		cotorico: { status: 'unknown' },
+		debug: false,
 	};
 
 	function load() {
@@ -54,6 +55,31 @@
 			const { stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo } = state;
 			localStorage.setItem(STORAGE_KEY, JSON.stringify({ stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo }));
 		} catch { /* quota, navigation privée */ }
+	}
+
+	// ── Debug : journal daté des actions, mode debug, téléchargement (v1.4.0) ─
+
+	const JOURNAL_KEY = 'pari-perso-btts:journal';
+	const DEBUG_KEY = 'pari-perso-btts:debug';
+	const JOURNAL_MAX = 500;
+	let journal = [];
+	// Derniers échanges complets (mémoire seulement, dans le fichier de debug)
+	const exchanges = { match: null, cotorico: null };
+
+	function loadJournal() {
+		try {
+			const saved = JSON.parse(localStorage.getItem(JOURNAL_KEY) || '[]');
+			journal = Array.isArray(saved) ? saved : [];
+			state.debug = localStorage.getItem(DEBUG_KEY) === '1';
+		} catch { journal = []; }
+	}
+
+	/** Ajoute une action datée au journal (gardé dans le navigateur, JOURNAL_MAX entrées au plus). */
+	function log(action, details) {
+		journal.push({ at: new Date().toISOString(), action, ...(details && Object.keys(details).length ? { details } : {}) });
+		if (journal.length > JOURNAL_MAX) journal = journal.slice(-JOURNAL_MAX);
+		try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(journal)); } catch { /* quota, navigation privée */ }
+		if (state.debug && typeof document !== 'undefined') renderJournal();
 	}
 
 	// ── Lecture de l'export ─────────────────────────────────────────────────
@@ -223,13 +249,16 @@
 
 	/** Accès à Cotorico (compte ADMIN) : sinon rien n'est envoyé ni affiché. */
 	async function checkCotorico() {
+		let http = null;
 		try {
 			const r = await fetch(`${env().cotorico}/api/pari-perso`, { credentials: 'include' });
+			http = r.status;
 			const body = r.ok ? await r.json() : null;
 			state.cotorico = body?.enabled ? { status: 'ok', user: body.user } : { status: 'off' };
-		} catch {
-			state.cotorico = { status: 'off' };
+		} catch (error) {
+			state.cotorico = { status: 'off', error: error.message };
 		}
+		log('Accès Cotorico', { env: state.env, status: state.cotorico.status, http, ...(state.cotorico.error ? { error: state.cotorico.error } : {}) });
 		renderConn();
 	}
 
@@ -258,22 +287,30 @@
 				} : null,
 			},
 		};
+		exchanges.cotorico = { at: new Date().toISOString(), request: payload, response: null };
+		let out;
 		try {
 			const r = await fetch(`${env().cotorico}/api/pari-perso`, {
 				method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
 			});
 			const body = await r.json().catch(() => ({}));
-			return r.ok ? { scanId: body.scanId, url: body.url } : { error: body.error || `HTTP ${r.status}` };
+			exchanges.cotorico.response = { http: r.status, body };
+			out = r.ok ? { scanId: body.scanId, url: body.url } : { error: body.error || `HTTP ${r.status}` };
 		} catch (error) {
-			return { error: error.message };
+			exchanges.cotorico.response = { error: error.message };
+			out = { error: error.message };
 		}
+		log('Envoi Cotorico', { key, ...(out.scanId ? { scanId: out.scanId } : { error: out.error }), http: exchanges.cotorico.response.http ?? null });
+		return out;
 	}
 
 	async function checkConn() {
 		state.conn = { status: 'checking' };
 		renderConn();
+		let http = null;
 		try {
 			const r = await fetch(`${env().betx}/api/me`, { credentials: 'include' });
+			http = r.status;
 			if (r.ok) {
 				const me = await r.json();
 				state.conn = { status: 'ok', who: me.user?.email || me.user?.name || 'connecté' };
@@ -285,6 +322,7 @@
 		} catch {
 			state.conn = { status: 'ko', reason: 'Betxtractor-3000 injoignable (ou version < 0.55.0)', login: true };
 		}
+		log('Connexion Betxtractor-3000', { env: state.env, status: state.conn.status, http, ...(state.conn.who ? { who: state.conn.who } : { reason: state.conn.reason }) });
 		renderConn();
 	}
 
@@ -338,23 +376,33 @@
 		const tick = () => { info.textContent = `Récupération en cours… ${Math.round((Date.now() - started) / 1000)} s`; };
 		tick();
 		const timer = setInterval(tick, 1000);
+		const request = {
+			event: {
+				opponent1: entry.opponents?.['1'], opponent2: entry.opponents?.['2'],
+				datetime: entry.dateTime, competition: entry.competition, sport: entry.sport, site: SOURCE,
+			},
+			sites: state.sites,
+			simple: state.simple,
+			combos: state.combo ? comboRequests(entry) : [],
+		};
+		exchanges.match = { at: new Date(started).toISOString(), env: state.env, request, response: null };
+		log('Récupération lancée', { env: state.env, key: state.eventKey, sites: state.sites, simple: state.simple, combos: request.combos.length });
 		try {
 			const r = await fetch(`${env().betx}/api/match`, {
 				method: 'POST',
 				credentials: 'include',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					event: {
-						opponent1: entry.opponents?.['1'], opponent2: entry.opponents?.['2'],
-						datetime: entry.dateTime, competition: entry.competition, sport: entry.sport, site: SOURCE,
-					},
-					sites: state.sites,
-					simple: state.simple,
-					combos: state.combo ? comboRequests(entry) : [],
-				}),
+				body: JSON.stringify(request),
 			});
 			const body = await r.json().catch(() => ({}));
+			exchanges.match.response = { http: r.status, ms: Date.now() - started, body };
 			if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+			log('Récupération terminée', {
+				ms: Date.now() - started, match: body.match?.key ?? null, competition: body.competition?.canonical ?? null,
+				sites: (body.sites || []).map(x => `${x.site} ${x.ok ? `ok ${x.eventCount ?? 0}` : `échec : ${x.error || '?'}`}`),
+				combos: (body.combos || []).map(x => `${x.site} ${x.odds?.length || 0} cote(s), ${x.errors?.length || 0} refus${x.error ? ` (${x.error})` : ''}`),
+				...(body.candidates?.length ? { candidates: body.candidates } : {}),
+			});
 			const key = state.eventKey;
 			state.fetched[key] = { at: new Date().toISOString(), env: state.env, result: body };
 			// Enregistrement automatique (compte ADMIN de Cotorico seulement)
@@ -370,6 +418,7 @@
 			save();
 		} catch (error) {
 			info.textContent = `Échec : ${error.message}`;
+			log('Récupération en échec', { ms: Date.now() - started, error: error.message, http: exchanges.match?.response?.http ?? null });
 			if (/401|connexion/i.test(error.message)) checkConn();
 		} finally {
 			clearInterval(timer);
@@ -468,6 +517,20 @@
 		return { T, minOdds, c, markets, covers, all, top: all.find(p => p.valid) };
 	}
 
+	/** Meilleure option : journal seulement quand elle change (match, partition, sites, cotes, couverture). */
+	let lastBest = null;
+	function logBest(top) {
+		const sig = top ? JSON.stringify([state.eventKey, top.label, top.legs.map(l => [l.site, l.odds]), top.best && [top.best.type, top.best.site, top.best.odds], Math.round((top.best?.profit ?? 0) * 100)]) : `aucune|${state.eventKey}`;
+		if (sig === lastBest) return;
+		lastBest = sig;
+		log('Meilleure option', top ? {
+			key: state.eventKey, label: top.label, S: Math.round(top.S * 1000) / 1000,
+			legs: top.legs.map((l, i) => `${l.site} ${l.market} ${l.issue} @${l.odds} · ${top.stakes[i]} €`),
+			cover: top.best ? `${top.best.type === 'lay' ? 'Lay BTTS Oui' : 'Back BTTS Non'} ${top.best.site} @${top.best.odds} · ${Math.round(top.best.stake * 100) / 100} €` : null,
+			profit: top.best ? Math.round(top.best.profit * 100) / 100 : null,
+		} : { key: state.eventKey, label: null });
+	}
+
 	function render() {
 		const entry = currentEvent();
 		renderEventPick();
@@ -478,6 +541,7 @@
 
 		const { T, minOdds, markets, all, top } = analysis(entry);
 		const shown = state.onlyValid ? all.filter(p => p.valid) : all;
+		logBest(top);
 
 		// Meilleure option
 		if (top) {
@@ -555,11 +619,89 @@
 		others.hidden = !groups;
 	}
 
+	// ── Mode debug ──────────────────────────────────────────────────────────
+
+	function toggleDebug() {
+		state.debug = !state.debug;
+		try { localStorage.setItem(DEBUG_KEY, state.debug ? '1' : '0'); } catch { /* navigation privée */ }
+		log('Mode debug', { on: state.debug });
+		renderDebug();
+	}
+
+	function renderDebug() {
+		$('pp-debug-btn').classList.toggle('pp-debug-btn--active', state.debug);
+		$('pp-debug-icon-off').hidden = state.debug;
+		$('pp-debug-icon-on').hidden = !state.debug;
+		$('pp-debug').hidden = !state.debug;
+		if (state.debug) renderJournal();
+	}
+
+	/** Dernières actions (les plus récentes d'abord). */
+	function renderJournal() {
+		const el = $('pp-debug-journal');
+		if (!el) return;
+		const time = iso => new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+		const rows = journal.slice(-60).reverse().map(j => `
+			<tr><td class="pp-num">${esc(time(j.at))}</td><td>${esc(j.action)}</td><td class="pp-debug-details">${j.details ? esc(JSON.stringify(j.details)) : ''}</td></tr>`).join('');
+		el.innerHTML = `<table class="pp-table pp-debug-table"><thead><tr><th>Quand</th><th>Action</th><th>Détails</th></tr></thead><tbody>${rows}</tbody></table>`;
+		$('pp-debug-count').textContent = `${journal.length} action(s) gardée(s), ${JOURNAL_MAX} au plus`;
+	}
+
+	/**
+	 * Fichier de debug : version, page, réglages, connexions, données (texte collé et matchs lus), analyse du match
+	 * affiché (cotes fusionnées, couvertures, toutes les partitions évaluées), récupérations gardées, derniers échanges
+	 * complets avec Betxtractor-3000 et Cotorico, historique daté des actions.
+	 */
+	function debugPayload() {
+		const entry = currentEvent();
+		let analysisOut = null;
+		if (entry) {
+			const a = analysis(entry);
+			analysisOut = { T: a.T, minOdds: a.minOdds, commission: a.c, markets: a.markets, covers: a.covers, partitions: a.all, top: a.top || null };
+		}
+		return {
+			_meta: {
+				timestamp: new Date().toISOString(),
+				version: window.CURRENT_VERSION || 'dev',
+				url: location.href,
+				userAgent: navigator.userAgent,
+				instances: ENVS[state.env],
+			},
+			settings: {
+				stake: state.stake, min: state.min, com: state.com, env: state.env, sites: state.sites,
+				simple: state.simple, combo: state.combo, onlyValid: state.onlyValid, eventKey: state.eventKey,
+			},
+			connections: { betxtractor3000: state.conn, cotorico: state.cotorico },
+			data: { json: state.json, events: state.data?.events || {}, error: state.data?.error || null },
+			analysis: analysisOut,
+			fetched: state.fetched,
+			lastExchanges: exchanges,
+			history: journal,
+		};
+	}
+
+	function downloadDebug() {
+		log('Téléchargement du debug');
+		const blob = new Blob([JSON.stringify(debugPayload(), null, 2)], { type: 'application/json' });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = `pari-perso-btts-debug-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+		a.click();
+		URL.revokeObjectURL(url);
+	}
+
 	// ── Événements ──────────────────────────────────────────────────────────
 
-	function onJson() {
+	let jsonLogTimer = null;
+	function onJson(source = 'saisie') {
 		state.json = $('pp-json').value;
 		state.data = parseExport(state.json);
+		clearTimeout(jsonLogTimer);
+		jsonLogTimer = setTimeout(() => log('Données chargées', {
+			source, octets: state.json.length, matchs: Object.keys(state.data.events),
+			...(state.data.error ? { erreur: state.data.error } : {}),
+		}), source === 'saisie' ? 800 : 0);
 		const err = $('pp-error');
 		err.hidden = !state.data.error;
 		err.textContent = state.data.error || '';
@@ -573,56 +715,73 @@
 		for (const [id, key] of [['pp-stake', 'stake'], ['pp-min', 'min'], ['pp-com', 'com']]) {
 			$(id).value = String(state[key]).replace('.', ',');
 			$(id).addEventListener('input', () => { state[key] = num($(id).value); save(); render(); });
+			$(id).addEventListener('change', () => log('Réglage', { [key]: state[key] }));
 		}
 		$('pp-json').value = state.json;
-		$('pp-json').addEventListener('input', onJson);
+		$('pp-json').addEventListener('input', () => onJson('saisie'));
 		$('pp-paste').addEventListener('click', async () => {
-			try { $('pp-json').value = await navigator.clipboard.readText(); onJson(); }
-			catch { $('pp-json').focus(); }
+			try { $('pp-json').value = await navigator.clipboard.readText(); onJson('bouton Coller'); }
+			catch (error) { log('Bouton Coller refusé', { error: error.message }); $('pp-json').focus(); }
 		});
 		$('pp-reset').addEventListener('click', () => {
 			$('pp-json').value = '';
 			state.fetched = {};
 			$('pp-fetch-info').textContent = '';
-			onJson();
+			log('Tout vider');
+			onJson('Tout vider');
 		});
-		$('pp-event').addEventListener('change', e => { state.eventKey = e.target.value; save(); render(); });
+		$('pp-event').addEventListener('change', e => { state.eventKey = e.target.value; log('Match choisi', { key: state.eventKey }); save(); render(); });
 		$('pp-env').value = state.env;
-		$('pp-env').addEventListener('change', e => { state.env = e.target.value; save(); checkConn(); checkCotorico(); });
+		$('pp-env').addEventListener('change', e => { state.env = e.target.value; log('Instance', { env: state.env }); save(); checkConn(); checkCotorico(); });
 		$('pp-sites').addEventListener('change', e => {
 			const site = e.target.dataset.site;
 			if (!site) return;
 			state.sites = SITES.filter(s => (s === site ? e.target.checked : state.sites.includes(s)));
+			log('Sites', { sites: state.sites });
 			save();
 			renderFetchButton();
 		});
 		$('pp-fetch').addEventListener('click', fetchOthers);
 		for (const [id, key] of [['pp-mode-simple', 'simple'], ['pp-mode-combo', 'combo']]) {
 			$(id).checked = !!state[key];
-			$(id).addEventListener('change', e => { state[key] = e.target.checked; save(); renderFetchButton(); });
+			$(id).addEventListener('change', e => { state[key] = e.target.checked; log('Mode', { simple: state.simple, combo: state.combo }); save(); renderFetchButton(); });
 		}
 		$('pp-partitions').addEventListener('change', e => {
-			if (e.target.id === 'pp-only-valid') { state.onlyValid = e.target.checked; save(); render(); }
+			if (e.target.id === 'pp-only-valid') { state.onlyValid = e.target.checked; log('Filtre partitions jouables', { on: state.onlyValid }); save(); render(); }
+		});
+		$('pp-debug-btn').addEventListener('click', toggleDebug);
+		$('pp-debug-dl').addEventListener('click', downloadDebug);
+		$('pp-debug-clear').addEventListener('click', () => {
+			if (!confirm('Vider l\'historique des actions ?')) return;
+			journal = [];
+			log('Historique vidé');
 		});
 		// Retour d'une connexion faite dans un autre onglet
 		window.addEventListener('focus', () => { if (state.conn.status !== 'ok') checkConn(); if (state.cotorico.status !== 'ok') checkCotorico(); });
 	}
 
+	let initialized = false;
 	async function init() {
+		if (initialized) return;   // une seule fois (écouteurs, journal)
+		initialized = true;
 		load();
+		loadJournal();
+		log('Ouverture', { version: window.CURRENT_VERSION || null, url: location.href, env: state.env });
 		bind();
 		renderSites();
+		renderDebug();
 		// « Ouvrir avec… » de l'extension : export dans le presse-papier
 		const params = new URLSearchParams(location.search);
+		let source = 'ouverture (données gardées)';
 		if (params.get('autopaste') === '1') {
 			try {
 				const text = await navigator.clipboard.readText();
-				if (text) { JSON.parse(text); $('pp-json').value = text; }
-			} catch { /* refus ou contenu non JSON : saisie manuelle */ }
+				if (text) { JSON.parse(text); $('pp-json').value = text; source = 'collage automatique (Ouvrir avec…)'; }
+			} catch (error) { log('Collage automatique impossible', { error: error.message }); }
 			params.delete('autopaste');
 			history.replaceState(null, '', `${location.pathname}${params.toString() ? `?${params}` : ''}${location.hash}`);
 		}
-		onJson();
+		onJson(source);
 		checkConn();
 		checkCotorico();
 	}

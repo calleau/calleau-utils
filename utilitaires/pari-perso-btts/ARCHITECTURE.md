@@ -87,3 +87,23 @@ Après chaque « Récupérer » réussi, l'envoi est **automatique**, mais seule
 `POST <cotorico>/api/pari-perso` (`sendToCotorico`) : `{ key, event (match, cotes de tous les sites fusionnées : bet365, marchés simples, combos), settings (mise, cote min., commission), fetch (instance, compétition, état par site, combos), utility (version, meilleure option : partition, cote équivalente, paris, couverture, résultat) }`. Cotorico enregistre l'envoi (un scan de sa surveillance « Pari perso bet365 ») et fait calculer les meilleures combinaisons par l'API du Magotculteur (mission « Mise totale » et « Paris perso », v7.28.0) ; statistiques dans Cotorico (page Stats, « Pari perso bet365 »).
 
 Sous la récupération : « Cotorico : enregistré, calcul du Magotculteur en cours → voir le scan » (lien vers le scan), ou l'erreur. Indication « · enregistré dans Cotorico » à côté de la connexion quand l'envoi est actif.
+
+## Debug (v1.4.0)
+
+Bouton **« debug »** du pied de page (icône bug, comme le Magotculteur) : affiche le panneau Debug ; l'état est gardé dans le navigateur (`pari-perso-btts:debug`).
+
+**Historique daté des actions** (`log`) : gardé dans le navigateur (`pari-perso-btts:journal`, 500 entrées au plus, les plus anciennes supprimées), même hors mode debug, effaçable (« Vider l'historique »). Le panneau montre les 60 dernières, les plus récentes d'abord.
+
+| Action | Détails |
+|---|---|
+| Ouverture | version, adresse, instance |
+| Collage automatique impossible | erreur (presse-papier refusé, contenu non JSON) |
+| Données chargées | source (collage automatique, bouton Coller, saisie, Tout vider, données gardées), taille, matchs lus, erreur ; saisie : une entrée après 0,8 s sans frappe |
+| Bouton Coller refusé · Tout vider · Match choisi · Instance · Sites · Mode · Réglage · Filtre partitions jouables | la valeur choisie |
+| Connexion Betxtractor-3000 · Accès Cotorico | instance, état, statut HTTP, compte ou raison |
+| Récupération lancée / terminée / en échec | sites, modes, nombre de combos ; durée, match trouvé, compétition, état par site, combos (cotes, refus), matchs vus si introuvable ; erreur |
+| Envoi Cotorico | match, scan créé ou erreur, statut HTTP |
+| Meilleure option | quand elle change : partition, cote équivalente, paris (site, issue, cote, mise), couverture, résultat |
+| Mode debug · Téléchargement du debug · Historique vidé | — |
+
+**« Télécharger le debug »** : `pari-perso-btts-debug-<date ISO>.json` avec `_meta` (date, version, adresse, navigateur, instances), `settings` (réglages), `connections` (Betxtractor-3000, Cotorico), `data` (texte collé, matchs lus, erreur), `analysis` (match affiché : cotes fusionnées, couvertures, **toutes les partitions évaluées**, meilleure option), `fetched` (récupérations gardées, réponses complètes), `lastExchanges` (dernière demande et réponse complètes à `POST /api/match` et à Cotorico, mémoire seulement : perdues au rechargement), `history` (historique complet).

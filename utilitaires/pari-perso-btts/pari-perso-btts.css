@@ -293,3 +293,58 @@
 .pp-neg { color: var(--color-neg); }
 
 .pp-filter { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin-bottom: 0.5rem; }
+
+/* ── Debug (v1.4.0, comme le Magotculteur) ──────────── */
+
+.pp-debug-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	background: none;
+	border: none;
+	cursor: pointer;
+	font-family: 'DM Mono', monospace;
+	font-size: 0.65rem;
+	color: var(--color-muted);
+	opacity: 0.4;
+	padding: 2px 6px;
+	border-radius: 4px;
+	transition: opacity 0.15s, color 0.15s;
+}
+
+.pp-debug-btn:hover { opacity: 0.8; }
+.pp-debug-btn--active { color: var(--color-pos, #16a34a); opacity: 1; }
+.pp-debug-icon { filter: invert(60%) sepia(0%) saturate(0%) hue-rotate(0deg); }
+.pp-debug-btn--active .pp-debug-icon { filter: invert(45%) sepia(80%) saturate(400%) hue-rotate(90deg) brightness(90%); }
+
+.pp-debug { display: flex; flex-direction: column; gap: 0.6rem; border-style: dashed; border-color: var(--color-pos, #16a34a); }
+.pp-debug .pp-section-title { margin: 0; }
+.pp-debug .tip { margin: 0; }
+.pp-debug-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.pp-debug-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+
+.pp-debug-dl-btn {
+	padding: 7px 12px;
+	font-size: 0.78rem;
+	font-weight: 600;
+	border: 1.5px dashed var(--color-pos, #16a34a);
+	border-radius: 8px;
+	background: none;
+	color: var(--color-pos, #16a34a);
+	cursor: pointer;
+	transition: background 0.15s;
+}
+
+.pp-debug-dl-btn:hover { background: color-mix(in srgb, var(--color-pos, #16a34a) 10%, transparent); }
+
+.pp-debug-table { font-size: 0.78rem; }
+.pp-debug-table td { vertical-align: top; }
+.pp-debug-table td:nth-child(2) { text-align: left; white-space: nowrap; font-weight: 600; }
+.pp-debug-details {
+	text-align: left !important;
+	font-family: 'DM Mono', monospace;
+	font-size: 0.7rem;
+	color: var(--color-muted);
+	word-break: break-word;
+	max-width: 60ch;
+}

@@ -95,8 +95,27 @@
 
 		<section id="pp-others" class="card pp-others" hidden></section>
 
+		<!-- Mode debug (bouton « debug » du pied de page) : téléchargement complet et historique des actions -->
+		<section id="pp-debug" class="card pp-debug" hidden>
+			<div class="pp-debug-head">
+				<h2 class="pp-section-title">Debug</h2>
+				<span id="pp-debug-count" class="pp-sub"></span>
+			</div>
+			<p class="tip">Le fichier contient la version, les réglages, les connexions, les données collées, l'analyse du match affiché (toutes les partitions), les récupérations, les derniers échanges avec Betxtractor-3000 et Cotorico, et l'historique daté des actions.</p>
+			<div class="pp-debug-actions">
+				<button type="button" class="pp-debug-dl-btn" id="pp-debug-dl">⬇ Télécharger le debug (données, réglages, historique)</button>
+				<button type="button" class="btn btn-ghost" id="pp-debug-clear">Vider l'historique</button>
+			</div>
+			<div id="pp-debug-journal" class="pp-table-wrap"></div>
+		</section>
+
 		<footer class="page-footer">
 			<span class="footer-version" id="footer-version"></span>
+			<button type="button" id="pp-debug-btn" class="pp-debug-btn" title="Mode debug">
+				<img id="pp-debug-icon-off" class="pp-debug-icon" src="../../assets/icons/bug-off.svg" width="12" height="12" alt="" />
+				<img id="pp-debug-icon-on" class="pp-debug-icon" src="../../assets/icons/bug.svg" width="12" height="12" alt="" hidden />
+				debug
+			</button>
 		</footer>
 	</div>
 
