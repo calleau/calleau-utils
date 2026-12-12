@@ -1,0 +1,262 @@
+.subtitle {
+	margin: 0;
+	color: var(--color-muted);
+	font-size: 0.95rem;
+}
+
+.pp-label {
+	font-size: 0.7rem;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+}
+
+.pp-num {
+	font-family: 'DM Mono', monospace;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* ── Paramètres ─────────────────────────────────────── */
+
+.pp-params {
+	display: flex;
+	gap: 1.25rem 1.5rem;
+	flex-wrap: wrap;
+	align-items: flex-end;
+}
+
+.pp-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.pp-field .numinput input { width: 4.5rem; }
+
+/* ── Import ─────────────────────────────────────────── */
+
+.pp-import, .pp-fetch {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.pp-import-head, .pp-fetch-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.pp-import-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.pp-json {
+	width: 100%;
+	min-height: 5.5rem;
+	resize: vertical;
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--color-divider);
+	border-radius: 8px;
+	background: var(--color-surface-2);
+	color: var(--color-text);
+	font-family: 'DM Mono', monospace;
+	font-size: 0.78rem;
+	box-sizing: border-box;
+}
+
+.pp-json:focus {
+	outline: none;
+	border-color: var(--c-primary);
+	box-shadow: 0 0 0 3px rgba(92, 137, 157, 0.15);
+}
+
+.pp-event-pick { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+
+.pp-select {
+	height: 36px;
+	padding: 0 0.6rem;
+	border: 1px solid var(--color-divider);
+	border-radius: 8px;
+	background: var(--color-surface);
+	color: var(--color-text);
+	font: inherit;
+	font-size: 0.9rem;
+	max-width: 100%;
+}
+
+.pp-select--small { height: 32px; font-size: 0.82rem; }
+
+/* ── Récupération ───────────────────────────────────── */
+
+.pp-conn { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+
+.pp-conn-status { font-size: 0.85rem; color: var(--color-muted); }
+.pp-conn-status.is-ok { color: var(--color-pos); font-weight: 600; }
+.pp-conn-status.is-ko { color: var(--color-neg); font-weight: 600; }
+
+.pp-sites { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.pp-site {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	height: 32px;
+	padding: 0 0.7rem;
+	border-radius: 8px;
+	border: 1px solid var(--color-divider);
+	font-size: 0.85rem;
+	font-weight: 600;
+	cursor: pointer;
+	user-select: none;
+}
+
+.pp-site input { margin: 0; }
+
+.pp-fetch-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+
+.pp-fetch-info { font-size: 0.85rem; color: var(--color-muted); }
+
+.pp-seg {
+	display: inline-flex;
+	border: 1px solid var(--color-divider);
+	border-radius: 8px;
+	overflow: hidden;
+	height: 36px;
+}
+
+.pp-seg-btn {
+	appearance: none;
+	border: 0;
+	background: var(--color-surface);
+	color: var(--color-muted);
+	font: inherit;
+	font-size: 0.9rem;
+	font-weight: 600;
+	padding: 0 0.9rem;
+	cursor: pointer;
+}
+
+.pp-seg-btn + .pp-seg-btn { border-left: 1px solid var(--color-divider); }
+.pp-seg-btn:hover:not(:disabled) { background: var(--color-surface-2); }
+.pp-seg-btn.is-active { background: var(--c-primary); color: #fff; }
+.pp-seg-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.pp-fetch-result { display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.85rem; }
+
+.pp-site-status { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.pp-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.2rem 0.6rem;
+	border-radius: 999px;
+	font-size: 0.78rem;
+	font-weight: 600;
+	border: 1px solid var(--color-divider);
+}
+
+.pp-chip.is-ok { border-color: var(--color-pos); color: var(--color-pos); }
+.pp-chip.is-ko { border-color: var(--color-neg); color: var(--color-neg); }
+
+/* ── Couleurs des sites ─────────────────────────────── */
+
+.pp-s-Bet365  { background: var(--site-bet365-bg);  color: var(--site-bet365-text); }
+.pp-s-Betclic { background: var(--site-betclic-bg); color: var(--site-betclic-text); }
+.pp-s-Unibet  { background: var(--site-unibet-bg);  color: var(--site-unibet-text); }
+.pp-s-Winamax { background: var(--site-winamax-bg); color: var(--site-winamax-text); }
+.pp-s-PMU     { background: var(--site-pmu-bg);     color: var(--site-pmu-text); }
+.pp-s-Betify  { background: var(--site-betify-bg);  color: var(--site-betify-text); }
+.pp-s-PIWIx   { background: var(--site-piwix-bg);   color: var(--site-piwix-text); }
+
+.pp-tag {
+	display: inline-block;
+	padding: 0.05rem 0.45rem;
+	border-radius: 6px;
+	font-size: 0.72rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+/* ── Meilleure option ───────────────────────────────── */
+
+.pp-best-card {
+	border-color: var(--color-pos);
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.pp-best-head { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+
+.pp-best-match { color: var(--color-muted); font-size: 0.9rem; }
+
+.pp-best-title {
+	margin: 0;
+	font-family: 'Bebas Neue', sans-serif;
+	font-size: 2rem;
+	letter-spacing: 0.03em;
+	line-height: 1.1;
+}
+
+.pp-best-card .metric-value { font-size: 2rem; }
+
+.pp-metrics { display: flex; gap: 1.5rem 2.5rem; flex-wrap: wrap; }
+
+.pp-steps { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.92rem; }
+
+/* ── Tableaux ───────────────────────────────────────── */
+
+.pp-section-title {
+	margin: 0 0 0.75rem;
+	font-family: 'Bebas Neue', sans-serif;
+	font-weight: 400;
+	font-size: 1.6rem;
+	letter-spacing: 0.03em;
+}
+
+.pp-table-wrap { overflow-x: auto; }
+
+.pp-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+
+.pp-table thead th {
+	padding: 8px 10px;
+	text-align: right;
+	font-size: 0.65rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	border-bottom: 1px solid var(--color-divider);
+	white-space: nowrap;
+}
+
+.pp-table thead th:first-child { text-align: left; }
+
+.pp-table td {
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--color-divider);
+	vertical-align: middle;
+	text-align: right;
+}
+
+.pp-table td:first-child { text-align: left; }
+.pp-table tbody tr:hover td { background: var(--color-surface-2); }
+.pp-table tr.is-best td { background: color-mix(in srgb, var(--color-pos) 10%, transparent); }
+.pp-table tr.is-invalid td { opacity: 0.55; }
+
+.pp-legs { display: flex; flex-direction: column; gap: 0.1rem; }
+.pp-leg { white-space: nowrap; }
+.pp-leg-odds { font-family: 'DM Mono', monospace; font-weight: 600; }
+.pp-leg-low { color: var(--color-neg); }
+
+.pp-main { display: block; font-weight: 600; }
+.pp-sub { display: block; font-size: 0.72rem; color: var(--color-muted); }
+
+.pp-pos { color: var(--color-pos); }
+.pp-neg { color: var(--color-neg); }
+
+.pp-filter { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin-bottom: 0.5rem; }

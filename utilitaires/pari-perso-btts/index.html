@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Pari perso BTTS</title>
+	<link rel="stylesheet" href="../../theme.css" />
+	<link rel="stylesheet" href="pari-perso-btts.css" />
+	<script src="../../theme-toggle.js"></script>
+	<script src="versions.js"></script>
+	<script src="../../versions-widget.js"></script>
+</head>
+
+<body>
+	<div class="wrap">
+
+		<header class="toolbar">
+			<a href="../../index.html" class="back-link">calleau's <em>utils</em></a>
+			<h1 class="title">Pari perso BTTS</h1>
+			<p class="subtitle">Promo bet365 : 10 € en paris personnalisés (3 sélections, cote ≥ 2) · BTTS + une 3ᵉ sélection découpée en plusieurs paris · couverture de BTTS Non ailleurs</p>
+		</header>
+
+		<section class="card pp-params">
+			<div class="pp-field">
+				<label class="pp-label" for="pp-stake">Mise bet365 totale</label>
+				<div class="numinput">
+					<input type="text" inputmode="decimal" id="pp-stake" value="10" />
+					<span class="unit">€</span>
+				</div>
+			</div>
+			<div class="pp-field">
+				<label class="pp-label" for="pp-min">Cote min. par pari</label>
+				<div class="numinput">
+					<input type="text" inputmode="decimal" id="pp-min" value="2" />
+				</div>
+			</div>
+			<div class="pp-field">
+				<label class="pp-label" for="pp-com">Commission PIWIx</label>
+				<div class="numinput">
+					<input type="text" inputmode="decimal" id="pp-com" value="3" />
+					<span class="unit">%</span>
+				</div>
+			</div>
+		</section>
+
+		<section class="card pp-import">
+			<div class="pp-import-head">
+				<span class="pp-label">Export Betxtractor (onglet « Pari personnalisé » de bet365)</span>
+				<div class="pp-import-actions">
+					<button type="button" class="btn btn-primary" id="pp-paste">Coller</button>
+					<button type="button" class="btn btn-ghost" id="pp-reset">Tout vider</button>
+				</div>
+			</div>
+			<textarea id="pp-json" class="pp-json" spellcheck="false"
+				placeholder="Colle ici le JSON du Tableau de l'extension (bouton « Ouvrir avec… » → Pari perso BTTS), extrait sur l'onglet « Pari personnalisé » d'un match bet365 avec BTTS dans le ticket"></textarea>
+			<div id="pp-error" class="error-box" hidden></div>
+			<div class="pp-event-pick" id="pp-event-pick" hidden>
+				<label class="pp-label" for="pp-event">Match</label>
+				<select id="pp-event" class="pp-select"></select>
+			</div>
+		</section>
+
+		<section class="card pp-fetch">
+			<div class="pp-fetch-head">
+				<span class="pp-label">Récupérer l'équivalent sur les autres sites</span>
+				<div class="pp-conn">
+					<select id="pp-env" class="pp-select pp-select--small" title="Instance de Betxtractor-3000">
+						<option value="prod">Betxtractor-3000</option>
+						<option value="uat">Betxtractor-3000 (UAT)</option>
+					</select>
+					<span id="pp-conn-status" class="pp-conn-status">…</span>
+					<a id="pp-login" class="btn btn-ghost" hidden>Se connecter</a>
+				</div>
+			</div>
+			<div class="pp-sites" id="pp-sites"></div>
+			<div class="pp-fetch-actions">
+				<div class="pp-seg" role="radiogroup" aria-label="Mode">
+					<button type="button" class="pp-seg-btn is-active" data-mode="simple" role="radio" aria-checked="true">Marchés simples</button>
+					<button type="button" class="pp-seg-btn" data-mode="combo" role="radio" disabled title="Bientôt : Betclic MyCombi (BTTS + résultat, double chance, total de buts)">Combo</button>
+				</div>
+				<button type="button" class="btn btn-primary" id="pp-fetch" disabled>Récupérer</button>
+				<span id="pp-fetch-info" class="pp-fetch-info"></span>
+			</div>
+			<div id="pp-fetch-result" class="pp-fetch-result" hidden></div>
+		</section>
+
+		<section id="pp-best" class="pp-best" hidden></section>
+
+		<section id="pp-partitions" class="card pp-partitions" hidden></section>
+
+		<section id="pp-others" class="card pp-others" hidden></section>
+
+		<footer class="page-footer">
+			<span class="footer-version" id="footer-version"></span>
+		</footer>
+	</div>
+
+	<div id="floating-actions"></div>
+
+	<script src="pari-perso-btts.js"></script>
+</body>
+
+</html>
