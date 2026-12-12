@@ -63,6 +63,10 @@ La meilleure couverture de chaque partition est gardée ; classement par résult
 - Les cotes récupérées sont fusionnées avec celles de bet365 (`mergedMarkets`) ; opposants inversés chez un site (`swapped`) : issues 1 / 2 du `1X2 & BTTS` échangées.
 - Mode **Combo** (paris perso des autres sites, Betclic MyCombi) : prévu, bouton inactif.
 
+## Toutes les cotes (v1.1.0)
+
+Tableau de toutes les cotes du match, une colonne par site : **bet365 en premier** (cotes des paris personnalisés, sélections du ticket comprises), puis les sites récupérés dans l'ordre de la liste (Betclic, Unibet, Winamax, PMU, Betify, PIWIx). Un groupe de lignes par marché : `1X2 & BTTS`, les paris perso `BTTS & …` dans l'ordre de l'export, `BTTS`, puis les autres (Total buts…). Exchange : `B` = Back, `L` = Lay. Affiché dès qu'un export bet365 est chargé, même sans récupération. Avant la v1.1.0 : « Cotes des autres sites », sans bet365 et limité à BTTS, 1X2 & BTTS et Total buts.
+
 ## Fichiers
 
 | Fichier | Rôle |

@@ -389,30 +389,31 @@
 			</div>`;
 		parts.hidden = false;
 
-		// Cotes des autres sites
-		const sites = [...new Set(Object.values(markets.BTTS || {}).flatMap(o => Object.keys(o)))].filter(s => s !== SOURCE);
-		if (sites.length) {
-			const cell = v => !v ? '–' : typeof v.odds === 'number' ? fmt(v.odds)
-				: `${v.Back?.odds ? `B ${fmt(v.Back.odds)}` : ''}${v.Back?.odds && v.Lay?.odds ? ' · ' : ''}${v.Lay?.odds ? `L ${fmt(v.Lay.odds)}` : ''}` || '–';
-			const lines = [];
-			for (const m of ['BTTS', '1X2 & BTTS', 'Total buts']) {
-				for (const [issue, bySite] of Object.entries(markets[m] || {})) {
-					if (!sites.some(s => bySite[s])) continue;
-					lines.push(`<tr><td>${esc(m)} : ${esc(issueLabel(entry, m, issue))}</td>${sites.map(s => `<td class="pp-num">${cell(bySite[s])}</td>`).join('')}</tr>`);
-				}
-			}
-			others.innerHTML = `
-				<h2 class="pp-section-title">Cotes des autres sites</h2>
-				<div class="pp-table-wrap">
-					<table class="pp-table">
-						<thead><tr><th>Marché</th>${sites.map(s => `<th>${siteTag(s)}</th>`).join('')}</tr></thead>
-						<tbody>${lines.join('')}</tbody>
-					</table>
-				</div>`;
-			others.hidden = false;
-		} else {
-			others.hidden = true;
-		}
+		// Toutes les cotes : bet365 (paris perso) puis les sites récupérés, un groupe de lignes par marché
+		const allSites = new Set();
+		for (const issues of Object.values(markets)) for (const bySite of Object.values(issues)) for (const s of Object.keys(bySite)) allSites.add(s);
+		const sites = [SOURCE, ...SITES.filter(s => allSites.has(s)), ...[...allSites].filter(s => s !== SOURCE && !SITES.includes(s)).sort()]
+			.filter(s => allSites.has(s));
+		const cell = v => !v ? '–' : typeof v.odds === 'number' ? fmt(v.odds)
+			: `${v.Back?.odds ? `B ${fmt(v.Back.odds)}` : ''}${v.Back?.odds && v.Lay?.odds ? ' · ' : ''}${v.Lay?.odds ? `L ${fmt(v.Lay.odds)}` : ''}` || '–';
+		// Ordre : 1X2 & BTTS, paris perso « BTTS & … » (ordre de l'export), puis les autres marchés
+		const order = m => (m === '1X2 & BTTS' ? 0 : /^BTTS & /.test(m) ? 1 : m === 'BTTS' ? 2 : 3);
+		const marketNames = Object.keys(markets).map((m, i) => ({ m, i })).sort((a, b) => (order(a.m) - order(b.m)) || (a.i - b.i)).map(x => x.m);
+		const groups = marketNames.map(m => {
+			const rowsOf = Object.entries(markets[m]).filter(([, bySite]) => sites.some(s => bySite[s]))
+				.map(([issue, bySite]) => `<tr><td>${esc(issueLabel(entry, m, issue))}</td>${sites.map(s => `<td class="pp-num">${cell(bySite[s])}</td>`).join('')}</tr>`);
+			return rowsOf.length ? `<tr class="pp-group"><th colspan="${sites.length + 1}">${esc(m)}</th></tr>${rowsOf.join('')}` : '';
+		}).join('');
+		others.innerHTML = `
+			<h2 class="pp-section-title">Toutes les cotes</h2>
+			<p class="tip">bet365 : cotes des paris personnalisés (sélections du ticket comprises) ; autres sites : cotes simples. Exchange : B = Back, L = Lay.</p>
+			<div class="pp-table-wrap">
+				<table class="pp-table">
+					<thead><tr><th>Issue</th>${sites.map(s => `<th>${siteTag(s)}</th>`).join('')}</tr></thead>
+					<tbody>${groups}</tbody>
+				</table>
+			</div>`;
+		others.hidden = !groups;
 	}
 
 	// ── Événements ──────────────────────────────────────────────────────────
