@@ -33,14 +33,14 @@
 
 	const state = {
 		stake: 10, min: 2, com: 3, env: 'prod', json: '', eventKey: null,
-		sites: [...SITES], fetched: {},
+		sites: [...SITES], fetched: {}, simple: true, combo: true,
 		data: null, conn: { status: 'checking' }, busy: false, onlyValid: true,
 	};
 
 	function load() {
 		try {
 			const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-			for (const k of ['stake', 'min', 'com', 'env', 'json', 'eventKey', 'sites', 'fetched', 'onlyValid']) if (saved[k] !== undefined) state[k] = saved[k];
+			for (const k of ['stake', 'min', 'com', 'env', 'json', 'eventKey', 'sites', 'fetched', 'onlyValid', 'simple', 'combo']) if (saved[k] !== undefined) state[k] = saved[k];
 		} catch { /* stockage indisponible : valeurs par défaut */ }
 		const env = new URLSearchParams(location.search).get('betx');
 		if (env && ENVS[env]) state.env = env;
@@ -49,8 +49,8 @@
 
 	function save() {
 		try {
-			const { stake, min, com, env, json, eventKey, sites, fetched, onlyValid } = state;
-			localStorage.setItem(STORAGE_KEY, JSON.stringify({ stake, min, com, env, json, eventKey, sites, fetched, onlyValid }));
+			const { stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo } = state;
+			localStorage.setItem(STORAGE_KEY, JSON.stringify({ stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo }));
 		} catch { /* quota, navigation privée */ }
 	}
 
@@ -94,17 +94,32 @@
 	}
 
 	/**
+	 * Façons de jouer une issue : bet365 (pari perso) et, pour les autres sites, toute cote simple
+	 * (bookmaker) du même marché — combos Betclic MyCombi / Unibet MyBet récupérés (v1.2.0).
+	 */
+	function legOptions(markets, market, issue) {
+		const options = [];
+		for (const [site, v] of Object.entries(markets?.[market]?.[issue] || {})) {
+			if (v && typeof v.odds === 'number' && v.odds > 1) options.push({ site, odds: v.odds, combo: !!v.combo });
+		}
+		return options.sort((a, b) => (b.site === SOURCE) - (a.site === SOURCE) || b.odds - a.odds);
+	}
+
+	/**
 	 * Ensembles de paris perso qui couvrent exactement « BTTS Oui » (une seule issue gagne) :
 	 * + / - d'une même ligne, Oui / Non, « a-b buts - Oui / Non », 1 / X / 2, MT1 / MT2 / Égalité,
-	 * 1X2 & BTTS, double chance + l'issue restante du 1X2 & BTTS.
+	 * 1X2 & BTTS, double chance + l'issue restante du 1X2 & BTTS. Chaque issue garde ses façons de
+	 * la jouer (`options`) ; au moins une issue doit pouvoir se jouer chez bet365 (la promo).
+	 * @param markets - cotes de tous les sites (défaut : celles de l'export, bet365 seul)
 	 */
-	function buildPartitions(entry) {
-		const mk = entry.markets || {};
+	function buildPartitions(entry, markets = entry.markets || {}) {
 		const out = [];
-		const leg = (market, issue) => ({ market, issue, odds: oddsOf(mk, market, issue), label: `${shortMarket(market)} : ${issueLabel(entry, market, issue)}` });
-		const add = (label, legs) => { if (legs.length >= 2 && legs.every(l => l.odds)) out.push({ label, legs }); };
-		for (const m of Object.keys(mk).filter(isPersoMarket)) {
-			const issues = Object.keys(mk[m]).filter(i => oddsOf(mk, m, i));
+		const leg = (market, issue) => ({ market, issue, label: `${shortMarket(market)} : ${issueLabel(entry, market, issue)}`, options: legOptions(markets, market, issue) });
+		const add = (label, legs) => {
+			if (legs.length >= 2 && legs.every(l => l.options.length) && legs.some(l => l.options.some(o => o.site === SOURCE))) out.push({ label, legs });
+		};
+		for (const m of Object.keys(markets).filter(isPersoMarket)) {
+			const issues = Object.keys(markets[m]).filter(i => legOptions(markets, m, i).length);
 			const has = i => issues.includes(i);
 			const name = shortMarket(m);
 			for (const i of issues) {
@@ -119,7 +134,7 @@
 			if (m === '1X2 & BTTS' && ['1 & Oui', 'X & Oui', '2 & Oui'].every(has)) add('Résultat du match', ['1 & Oui', 'X & Oui', '2 & Oui'].map(i => leg(m, i)));
 		}
 		for (const [dc, rest] of [['1X', '2 & Oui'], ['X2', '1 & Oui'], ['12', 'X & Oui']]) {
-			if (oddsOf(mk, 'BTTS & DC', dc) && oddsOf(mk, '1X2 & BTTS', rest)) {
+			if (legOptions(markets, 'BTTS & DC', dc).length && legOptions(markets, '1X2 & BTTS', rest).length) {
 				add(`DC ${dc} + ${issueLabel(entry, '1X2 & BTTS', rest)}`, [leg('BTTS & DC', dc), leg('1X2 & BTTS', rest)]);
 			}
 		}
@@ -143,32 +158,60 @@
 	}
 
 	/**
-	 * Résultat d'une partition (mise totale T, cote équivalente S, retour R = T·S si BTTS) couverte
-	 * pour le même résultat dans les deux cas :
-	 *   Lay à L, commission c : mise m = R / (L − c), responsabilité m·(L − 1), résultat R − T − m·(L − 1)
-	 *   Back Non à N (bookmaker) : mise n = R / N ; exchange : n = R / (1 + (N − 1)(1 − c)) ; résultat R − T − n
+	 * Couverture de BTTS Non pour un retour R si BTTS et une mise totale W (tous sites), même
+	 * résultat dans les deux cas :
+	 *   Lay à L, commission c : mise m = R / (L − c), responsabilité m·(L − 1), résultat R − W − m·(L − 1)
+	 *   Back Non à N (bookmaker) : mise n = R / N ; exchange : n = R / (1 + (N − 1)(1 − c)) ; résultat R − W − n
 	 */
-	function cover(option, R, T, c) {
+	function cover(option, R, W, c) {
 		if (option.type === 'lay') {
 			const stake = R / (option.odds - c);
 			const liability = stake * (option.odds - 1);
-			return { ...option, stake, liability, cash: liability, profit: R - T - liability };
+			return { ...option, stake, liability, cash: liability, profit: R - W - liability };
 		}
 		const stake = option.exchange ? R / (1 + (option.odds - 1) * (1 - c)) : R / option.odds;
-		return { ...option, stake, cash: stake, profit: R - T - stake };
+		return { ...option, stake, cash: stake, profit: R - W - stake };
+	}
+
+	/** Toutes les répartitions des issues entre leurs sites (produit des options). */
+	function assignments(legs) {
+		return legs.reduce((acc, l) => acc.flatMap(a => l.options.map(o => [...a, o])), [[]]);
+	}
+
+	/**
+	 * Une répartition : les paris bet365 font la mise T (la promo), les autres issues sont misées
+	 * ailleurs pour le même retour R = T / Σ_bet365 1/o ; mise totale W = R · Σ 1/o, cote
+	 * équivalente S = 1 / Σ 1/o. Score : résultat couvert, sinon R − W (résultat si BTTS).
+	 */
+	function scoreAssignment(partition, chosen, covers, T, c) {
+		const inv365 = chosen.reduce((s, o) => s + (o.site === SOURCE ? 1 / o.odds : 0), 0);
+		const invAll = chosen.reduce((s, o) => s + 1 / o.odds, 0);
+		const R = T / inv365, W = R * invAll, S = 1 / invAll;
+		const raw = chosen.map(o => R / o.odds);
+		// Mises au centime ; la dernière mise bet365 complète T
+		const stakes = raw.map(x => Math.round(x * 100) / 100);
+		const last = chosen.map(o => o.site).lastIndexOf(SOURCE);
+		stakes[last] = Math.round((T - stakes.reduce((a, b, i) => a + (i !== last && chosen[i].site === SOURCE ? b : 0), 0)) * 100) / 100;
+		const options = covers.map(o => cover(o, R, W, c)).sort((a, b) => b.profit - a.profit);
+		const best = options[0] || null;
+		return { chosen, S, R, W, stakes, options, best, score: best ? best.profit : R - W };
 	}
 
 	function evaluate(partition, covers, T, minOdds, c) {
-		const S = 1 / partition.legs.reduce((s, l) => s + 1 / l.odds, 0);
-		const R = T * S;
-		// Mises au centime, la dernière complète le total
-		const stakes = partition.legs.map(l => Math.round(R / l.odds * 100) / 100);
-		stakes[stakes.length - 1] = Math.round((T - stakes.slice(0, -1).reduce((a, b) => a + b, 0)) * 100) / 100;
-		const options = covers.map(o => cover(o, R, T, c)).sort((a, b) => b.profit - a.profit);
+		const all = assignments(partition.legs).filter(ch => ch.some(o => o.site === SOURCE));
+		const okMin = ch => ch.every(o => o.site !== SOURCE || o.odds >= minOdds);
+		const pick = list => list.map(ch => scoreAssignment(partition, ch, covers, T, c)).sort((a, b) => b.score - a.score)[0] || null;
+		const valid = all.filter(okMin);
+		const top = pick(valid.length ? valid : all);
+		const only365 = all.find(ch => ch.every(o => o.site === SOURCE));
+		const legs = partition.legs.map((l, i) => ({ ...l, site: top.chosen[i].site, odds: top.chosen[i].odds, combo: top.chosen[i].combo }));
 		return {
-			...partition, S, R, stakes,
-			valid: partition.legs.every(l => l.odds >= minOdds),
-			best: options[0] || null, options,
+			...partition, ...top, legs,
+			valid: valid.length > 0,
+			mixed: top.chosen.some(o => o.site !== SOURCE),
+			// Comparaisons : tout chez bet365 (si la meilleure répartition est mixte), ou la meilleure avec un combo
+			only365: only365 && top.chosen.some(o => o.site !== SOURCE) ? scoreAssignment(partition, only365, covers, T, c) : null,
+			bestMixed: top.chosen.every(o => o.site === SOURCE) ? pick(valid.filter(ch => ch.some(o => o.site !== SOURCE))) : null,
 		};
 	}
 
@@ -210,10 +253,11 @@
 	}
 
 	function renderFetchButton() {
-		const ready = state.conn.status === 'ok' && currentEvent() && state.sites.length && !state.busy;
+		const ready = state.conn.status === 'ok' && currentEvent() && state.sites.length && (state.simple || state.combo) && !state.busy;
 		$('pp-fetch').disabled = !ready;
 		$('pp-fetch').title = state.conn.status !== 'ok' ? 'Connecte-toi à Betxtractor-3000 pour récupérer les cotes'
-			: !currentEvent() ? 'Charge d\'abord un export bet365' : !state.sites.length ? 'Choisis au moins un site' : '';
+			: !currentEvent() ? 'Charge d\'abord un export bet365' : !state.sites.length ? 'Choisis au moins un site'
+			: !(state.simple || state.combo) ? 'Coche « Marchés simples », « Combo » ou les deux' : '';
 	}
 
 	// ── Récupération sur les autres sites ───────────────────────────────────
@@ -221,6 +265,16 @@
 	function currentEvent() {
 		const events = state.data?.events || {};
 		return events[state.eventKey] || null;
+	}
+
+	/** Combos à demander : issues bet365 des paris perso que Betclic / Unibet savent calculer. */
+	const COMBO_MARKETS = ['1X2 & BTTS', 'BTTS & 1X2 MT1', 'BTTS & DC', 'BTTS & Total buts'];
+	function comboRequests(entry) {
+		const out = [];
+		for (const market of COMBO_MARKETS) {
+			for (const issue of Object.keys(entry.markets?.[market] || {})) if (oddsOf(entry.markets, market, issue)) out.push({ market, issue });
+		}
+		return out;
 	}
 
 	async function fetchOthers() {
@@ -244,6 +298,8 @@
 						datetime: entry.dateTime, competition: entry.competition, sport: entry.sport, site: SOURCE,
 					},
 					sites: state.sites,
+					simple: state.simple,
+					combos: state.combo ? comboRequests(entry) : [],
 				}),
 			});
 			const body = await r.json().catch(() => ({}));
@@ -262,17 +318,24 @@
 		}
 	}
 
-	/** Cotes du match : bet365 + autres sites récupérés (opposants inversés : 1 ↔ 2 du 1X2 & BTTS). */
+	/**
+	 * Cotes du match : bet365 + autres sites récupérés (opposants inversés : 1 ↔ 2 du 1X2 & BTTS)
+	 * + combos (déjà rangés par le serveur dans le sens du match bet365), marqués `combo`.
+	 */
 	function mergedMarkets(entry) {
 		const markets = JSON.parse(JSON.stringify(entry.markets || {}));
-		const match = state.fetched[state.eventKey]?.result?.match;
+		const result = state.fetched[state.eventKey]?.result;
+		for (const c of result?.combos || []) {
+			for (const o of c.odds || []) ((markets[o.market] ||= {})[o.issue] ||= {})[c.site] = { odds: o.odds, combo: true };
+		}
+		const match = result?.match;
 		if (!match?.entry?.markets) return markets;
 		const flip = issue => issue.replace(/^([12])(?= & )/, s => (s === '1' ? '2' : '1'));
 		for (const [m, issues] of Object.entries(match.entry.markets)) {
 			for (const [issue, sites] of Object.entries(issues)) {
 				const i = match.swapped && m === '1X2 & BTTS' ? flip(issue) : issue;
 				for (const [site, v] of Object.entries(sites)) {
-					if (site === SOURCE) continue;
+					if (site === SOURCE || markets[m]?.[i]?.[site]?.combo) continue;
 					((markets[m] ||= {})[i] ||= {})[site] = v;
 				}
 			}
@@ -316,13 +379,15 @@
 		if (!saved) { box.hidden = true; return; }
 		const r = saved.result;
 		const chips = (r.sites || []).map(s => `<span class="pp-chip ${s.ok ? 'is-ok' : 'is-ko'}" title="${esc(s.error || (s.markets || []).join(', '))}">${esc(s.site)} ${s.ok ? `✓ ${s.eventCount ?? 0} match(s)` : '✗'}</span>`).join('');
-		const errors = (r.sites || []).filter(s => s.error).map(s => `<div class="pp-sub">${esc(s.site)} : ${esc(s.error)}</div>`).join('');
+		const comboChips = (r.combos || []).map(c => `<span class="pp-chip ${c.odds?.length ? 'is-ok' : 'is-ko'}" title="${esc(c.error || (c.errors || []).map(e => `${e.market} ${e.issue} : ${e.error}`).join('\n'))}">${esc(c.site)} combo ${c.odds?.length ? `✓ ${c.odds.length} cote(s)${c.errors?.length ? `, ${c.errors.length} refus` : ''}` : '✗'}</span>`).join('');
+		const errors = [...(r.sites || []), ...(r.combos || []).map(c => ({ ...c, site: `${c.site} combo` }))].filter(s => s.error)
+			.map(s => `<div class="pp-sub">${esc(s.site)} : ${esc(s.error)}</div>`).join('');
 		const found = r.match
 			? `Match trouvé : <b>${esc(r.match.key)}</b> (${esc(r.competition?.canonical || '')})`
 			: `<span class="pp-neg">Match introuvable chez les autres sites</span>${r.candidates?.length ? ` — matchs vus dans la fenêtre : ${esc(r.candidates.join(' ; '))}` : ''}`;
 		box.innerHTML = `
 			<div>${found} · ${esc(dateLabel(saved.at))}${saved.env !== 'prod' ? ' (UAT)' : ''}</div>
-			<div class="pp-site-status">${chips}</div>
+			<div class="pp-site-status">${chips}${comboChips}</div>
 			${errors}`;
 		box.hidden = false;
 	}
@@ -338,15 +403,14 @@
 		const T = num(state.stake), minOdds = num(state.min), c = num(state.com) / 100;
 		const markets = mergedMarkets(entry);
 		const covers = coverOptions(markets);
-		const all = buildPartitions(entry).map(p => evaluate(p, covers, T, minOdds, Number.isFinite(c) ? c : 0));
-		const score = p => (p.best ? p.best.profit : p.S);
-		all.sort((a, b) => (b.valid - a.valid) || (score(b) - score(a)));
+		const all = buildPartitions(entry, markets).map(p => evaluate(p, covers, T, minOdds, Number.isFinite(c) ? c : 0));
+		all.sort((a, b) => (b.valid - a.valid) || (b.score - a.score));
 		const shown = state.onlyValid ? all.filter(p => p.valid) : all;
 		const top = all.find(p => p.valid);
 
 		// Meilleure option
 		if (top) {
-			const steps = top.legs.map((l, i) => `<li>${siteTag(SOURCE)} pari perso <b>BTTS & ${esc(l.label)}</b> à ${fmt(l.odds)} : mise <b>${eur(top.stakes[i])}</b></li>`);
+			const steps = top.legs.map((l, i) => `<li>${siteTag(l.site)} ${l.site === SOURCE ? 'pari perso' : 'combo'} <b>BTTS & ${esc(l.label)}</b> à ${fmt(l.odds)} : mise <b>${eur(top.stakes[i])}</b></li>`);
 			if (top.best) steps.push(`<li>${coverText(top.best)}</li>`);
 			best.innerHTML = `
 				<div class="card pp-best-card">
@@ -356,10 +420,13 @@
 					</div>
 					<div class="pp-metrics">
 						<div><div class="metric-label">Cote équivalente BTTS</div><div class="metric-value">${fmt(top.S, 3)}</div></div>
-						<div><div class="metric-label">Retour si BTTS</div><div class="metric-value">${eur(top.R)}</div></div>
+							<div><div class="metric-label">Retour si BTTS</div><div class="metric-value">${eur(top.R)}</div></div>
+							${top.mixed ? `<div><div class="metric-label">Mise totale des paris</div><div class="metric-value">${eur(top.W)}</div></div>` : ''}
 						${top.best ? `<div><div class="metric-label">Résultat (hors promo)</div><div class="metric-value ${top.best.profit >= 0 ? 'pos' : 'neg'}">${signed(top.best.profit)}</div></div>` : ''}
 					</div>
 					<ol class="pp-steps">${steps.join('')}</ol>
+					${top.only365?.best && top.best ? `<p class="tip">Tout chez bet365 : ${signed(top.only365.best.profit)} (cote équivalente ${fmt(top.only365.S, 3)}).</p>` : ''}
+					${top.bestMixed ? `<p class="tip">Avec un combo ailleurs : ${top.bestMixed.chosen.map((o, i) => `${esc(issueLabel(entry, top.legs[i].market, top.legs[i].issue))} ${siteTag(o.site)} ${fmt(o.odds)}`).join(' · ')} → cote équivalente ${fmt(top.bestMixed.S, 3)}${top.bestMixed.best ? `, ${signed(top.bestMixed.best.profit)}` : ''} : les ${eur(T)} de bet365 font grossir le retour visé, donc toutes les mises (${eur(top.bestMixed.W)} au total) et la couverture.</p>` : ''}
 					${top.best ? '' : '<p class="tip">Récupère les cotes des autres sites pour calculer la couverture de BTTS Non (Lay PIWIx ou Back ailleurs).</p>'}
 				</div>`;
 			best.hidden = false;
@@ -372,18 +439,19 @@
 		const rows = shown.map(p => `
 			<tr class="${p === top ? 'is-best' : ''} ${p.valid ? '' : 'is-invalid'}">
 				<td><span class="pp-main">${esc(p.label)}</span></td>
-				<td><div class="pp-legs">${p.legs.map((l, i) => `<span class="pp-leg">${esc(issueLabel(entry, l.market, l.issue))} <span class="pp-leg-odds ${l.odds < minOdds ? 'pp-leg-low' : ''}">${fmt(l.odds)}</span> · ${eur(p.stakes[i])}</span>`).join('')}</div></td>
+				<td><div class="pp-legs">${p.legs.map((l, i) => `<span class="pp-leg">${esc(issueLabel(entry, l.market, l.issue))} ${siteTag(l.site)} <span class="pp-leg-odds ${l.site === SOURCE && l.odds < minOdds ? 'pp-leg-low' : ''}">${fmt(l.odds)}</span> · ${eur(p.stakes[i])}</span>`).join('')}</div></td>
 				<td class="pp-num">${fmt(p.S, 3)}</td>
 				<td class="pp-num">${eur(p.R)}</td>
 				<td>${p.best ? `<span class="pp-main">${p.best.type === 'lay' ? 'Lay Oui' : 'Back Non'} ${siteTag(p.best.site)} ${fmt(p.best.odds)}</span><span class="pp-sub">mise ${eur(p.best.stake)}${p.best.type === 'lay' ? ` · resp. ${eur(p.best.liability)}` : ''}</span>` : '–'}</td>
 				<td class="pp-num ${p.best ? (p.best.profit >= 0 ? 'pp-pos' : 'pp-neg') : ''}">${p.best ? signed(p.best.profit) : '–'}</td>
 			</tr>`).join('');
 		parts.innerHTML = `
-			<h2 class="pp-section-title">Partitions de BTTS Oui chez bet365</h2>
-			<label class="pp-filter"><input type="checkbox" class="check" id="pp-only-valid" ${state.onlyValid ? 'checked' : ''} /> Seulement les partitions dont tous les paris sont à ${fmt(minOdds)} ou plus (${all.filter(p => p.valid).length} sur ${all.length})</label>
+			<h2 class="pp-section-title">Partitions de BTTS Oui</h2>
+			<p class="tip">Chaque issue est jouée chez bet365 (pari perso, cote ≥ ${fmt(minOdds)}) ou en combo chez Betclic / Unibet si c'est plus avantageux ; au moins une issue chez bet365, qui reçoit toute la mise de ${eur(T)}.</p>
+			<label class="pp-filter"><input type="checkbox" class="check" id="pp-only-valid" ${state.onlyValid ? 'checked' : ''} /> Seulement les partitions jouables (paris bet365 à ${fmt(minOdds)} ou plus) : ${all.filter(p => p.valid).length} sur ${all.length}</label>
 			<div class="pp-table-wrap">
 				<table class="pp-table">
-					<thead><tr><th>Partition</th><th>Paris bet365 (cote · mise)</th><th>Cote éq.</th><th>Retour si BTTS</th><th>Couverture</th><th>Résultat</th></tr></thead>
+					<thead><tr><th>Partition</th><th>Paris (site · cote · mise)</th><th>Cote éq.</th><th>Retour si BTTS</th><th>Couverture</th><th>Résultat</th></tr></thead>
 					<tbody>${rows || '<tr><td colspan="6">Aucune partition</td></tr>'}</tbody>
 				</table>
 			</div>`;
@@ -394,7 +462,7 @@
 		for (const issues of Object.values(markets)) for (const bySite of Object.values(issues)) for (const s of Object.keys(bySite)) allSites.add(s);
 		const sites = [SOURCE, ...SITES.filter(s => allSites.has(s)), ...[...allSites].filter(s => s !== SOURCE && !SITES.includes(s)).sort()]
 			.filter(s => allSites.has(s));
-		const cell = v => !v ? '–' : typeof v.odds === 'number' ? fmt(v.odds)
+		const cell = v => !v ? '–' : typeof v.odds === 'number' ? `${fmt(v.odds)}${v.combo ? '<sup title="combo (pari sur mesure)">c</sup>' : ''}`
 			: `${v.Back?.odds ? `B ${fmt(v.Back.odds)}` : ''}${v.Back?.odds && v.Lay?.odds ? ' · ' : ''}${v.Lay?.odds ? `L ${fmt(v.Lay.odds)}` : ''}` || '–';
 		// Ordre : 1X2 & BTTS, paris perso « BTTS & … » (ordre de l'export), puis les autres marchés
 		const order = m => (m === '1X2 & BTTS' ? 0 : /^BTTS & /.test(m) ? 1 : m === 'BTTS' ? 2 : 3);
@@ -406,7 +474,7 @@
 		}).join('');
 		others.innerHTML = `
 			<h2 class="pp-section-title">Toutes les cotes</h2>
-			<p class="tip">bet365 : cotes des paris personnalisés (sélections du ticket comprises) ; autres sites : cotes simples. Exchange : B = Back, L = Lay.</p>
+			<p class="tip">bet365 : cotes des paris personnalisés (sélections du ticket comprises) ; autres sites : cotes simples, ou combo (ᶜ : MyCombi, MyBet) pour les marchés « BTTS & … ». Exchange : B = Back, L = Lay.</p>
 			<div class="pp-table-wrap">
 				<table class="pp-table">
 					<thead><tr><th>Issue</th>${sites.map(s => `<th>${siteTag(s)}</th>`).join('')}</tr></thead>
@@ -458,6 +526,10 @@
 			renderFetchButton();
 		});
 		$('pp-fetch').addEventListener('click', fetchOthers);
+		for (const [id, key] of [['pp-mode-simple', 'simple'], ['pp-mode-combo', 'combo']]) {
+			$(id).checked = !!state[key];
+			$(id).addEventListener('change', e => { state[key] = e.target.checked; save(); renderFetchButton(); });
+		}
 		$('pp-partitions').addEventListener('change', e => {
 			if (e.target.id === 'pp-only-valid') { state.onlyValid = e.target.checked; save(); render(); }
 		});

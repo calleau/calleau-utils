@@ -75,9 +75,13 @@
 			</div>
 			<div class="pp-sites" id="pp-sites"></div>
 			<div class="pp-fetch-actions">
-				<div class="pp-seg" role="radiogroup" aria-label="Mode">
-					<button type="button" class="pp-seg-btn is-active" data-mode="simple" role="radio" aria-checked="true">Marchés simples</button>
-					<button type="button" class="pp-seg-btn" data-mode="combo" role="radio" disabled title="Bientôt : Betclic MyCombi (BTTS + résultat, double chance, total de buts)">Combo</button>
+				<div class="pp-modes" role="group" aria-label="À récupérer">
+					<label class="pp-mode" title="BTTS et total de buts de chaque site ; PIWIx : Over/Under et Match Odds and Both teams to Score (Back / Lay). Sert à couvrir BTTS Non.">
+						<input type="checkbox" class="check" id="pp-mode-simple" /> Marchés simples
+					</label>
+					<label class="pp-mode" title="Paris sur mesure BTTS Oui + résultat, 1re mi-temps, double chance ou total de buts : Betclic (MyCombi) et Unibet (MyBet). Permet de jouer une partie d'une partition ailleurs que chez bet365.">
+						<input type="checkbox" class="check" id="pp-mode-combo" /> Combo <span class="pp-sub-inline">(Betclic, Unibet)</span>
+					</label>
 				</div>
 				<button type="button" class="btn btn-primary" id="pp-fetch" disabled>Récupérer</button>
 				<span id="pp-fetch-info" class="pp-fetch-info"></span>

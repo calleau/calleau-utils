@@ -119,6 +119,26 @@
 
 .pp-fetch-info { font-size: 0.85rem; color: var(--color-muted); }
 
+.pp-modes { display: inline-flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.pp-mode {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	height: 36px;
+	padding: 0 0.8rem;
+	border: 1px solid var(--color-divider);
+	border-radius: 8px;
+	font-size: 0.9rem;
+	font-weight: 600;
+	cursor: pointer;
+	user-select: none;
+}
+
+.pp-mode:has(input:checked) { border-color: var(--c-primary); background: color-mix(in srgb, var(--c-primary) 10%, transparent); }
+
+.pp-sub-inline { font-weight: 400; font-size: 0.8rem; color: var(--color-muted); }
+
 .pp-seg {
 	display: inline-flex;
 	border: 1px solid var(--color-divider);
