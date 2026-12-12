@@ -868,9 +868,14 @@ function patchLayBets(bets: BetDetail[], groupInfos: LegGroupInfo[]): void {
 // Le pari remplit-il à lui seul la mission du site `site` ? Une mission se fait toujours en
 // cash (spécification) : les paris freebet ne comptent pas. Les Lay non plus : ils ne servent
 // qu'à couvrir (pas de mission sur un exchange, C3).
+// Pari perso (v7.28.0) : marché combiné d'un même match, nommé « A & B » au format du Tableau
+// (paris personnalisés bet365 « BTTS & Total buts », « 1X2 & BTTS »…).
+export const isPersoMarket = (marketName: string): boolean => / & /.test(String(marketName || ''));
+
 function betMeetsMission(data: any, bet: BetDetail, site: string, mission: Mission): boolean {
   if (bet.site !== site || bet.betType === 'fb' || bet.legs.some(l => l.betType === 'Lay')) return false;
   if (bet.legs.length < (mission.nbCombinesMin || 1)) return false;
+  if (mission.parisPerso && !bet.legs.every(l => isPersoMarket(l.marketName))) return false;
   if (mission.coteMin > 0 && bet.odds < mission.coteMin) return false;
   if (mission.coteMinParSelection > 0 && bet.legs.length > 1) {
     for (const lg of bet.legs) {
@@ -879,6 +884,9 @@ function betMeetsMission(data: any, bet: BetDetail, site: string, mission: Missi
       if (!o || o < mission.coteMinParSelection) return false;
     }
   }
+  // Mise totale : le pari compte s'il remplit les critères ; le montant se juge sur le total des
+  // paris qui comptent (checkAllMissions)
+  if (mission.montantMode === 'mise_totale') return true;
   const minAmount = mission.montant - AMOUNT_EPS;
   if (mission.montantMode === 'mise_min') return bet.stake >= minAmount;
   if (mission.montantMode === 'profit_net_min') return bet.stake * (bet.odds - 1) >= minAmount;
@@ -892,13 +900,12 @@ function checkAllMissions(data: any, bets: BetDetail[], opts: EngineOpts): { sat
 
   for (const [site, cfg] of Object.entries(opts.sites)) {
     for (const mission of cfg.missions) {
-      let ok = false;
-      for (const bet of bets) {
-        if (betMeetsMission(data, bet, site, mission)) {
-          ok = true;
-          (bet.satisfiedMissions ||= []).push(mission.id);
-        }
-      }
+      const counted = bets.filter(bet => betMeetsMission(data, bet, site, mission));
+      // Mise totale (v7.28.0) : en une ou plusieurs fois, le total des paris qui comptent
+      const ok = mission.montantMode === 'mise_totale'
+        ? counted.length > 0 && counted.reduce((s, b) => s + b.stake, 0) >= mission.montant - AMOUNT_EPS
+        : counted.length > 0;
+      if (ok) for (const bet of counted) (bet.satisfiedMissions ||= []).push(mission.id);
       if (ok) {
         satisfiedMissions.push(mission.id);
       } else if (mission.importance === 'obligatoire') {
@@ -1411,6 +1418,7 @@ function makeSimultResult(
       for (const m of cfg.missions) {
         if (m.importance !== 'obligatoire') continue;
         if ((m.nbCombinesMin || 1) > legCount) continue;
+        if (m.parisPerso && !betsLegsArray[i].every(lg => isPersoMarket(lg.marketName))) continue;
         if (m.coteMin > 0 && dispOdds < m.coteMin) continue;
         if (m.coteMinParSelection > 0 && legCount > 1) {
           let ok = true;

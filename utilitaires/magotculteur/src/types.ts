@@ -25,12 +25,17 @@ export interface Mission {
   id: string;
   number: number; // numéro stable d'affichage par site (ex: Unibet #1)
   importance: 'obligatoire' | 'optionnelle';
-  montantMode: 'mise_min' | 'profit_net_min' | 'profit_brut';
+  // mise_totale (v7.28.0) : total des mises des paris du site qui remplissent les autres critères,
+  // en une ou plusieurs fois (ex. promo bet365 « 10 € en paris perso ») ; les autres modes : chaque pari.
+  montantMode: 'mise_min' | 'profit_net_min' | 'profit_brut' | 'mise_totale';
   montant: number;
   objectif: 'gagner' | 'miser' | 'perdre';
   coteMin: number;
   coteMinParSelection: number;
   nbCombinesMin: number; // nombre de legs minimum pour qu'un pari compte pour cette mission
+  // Paris perso uniquement (v7.28.0) : seuls comptent les paris dont toutes les sélections sont des
+  // marchés combinés d'un même match (« BTTS & Total buts », « 1X2 & BTTS »… : nom avec « & »).
+  parisPerso?: boolean;
 }
 
 export interface SiteConfig {

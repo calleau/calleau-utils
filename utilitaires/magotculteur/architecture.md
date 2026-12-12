@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.24.0. La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.28.0 (paris perso : règles de couverture, mission « Mise totale » et « Paris perso »). La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -224,6 +224,12 @@ Côté moteur (`getCoverSets`) :
 **Top 5 / Top 10 / Top 20 / Leader 1er tour** (golf, v7.26.0) : une règle par marché, même forme que le Vainqueur (Back `/^(.+)$/` contre Lay `$1`) : 2 issues « le golfeur est dans le Top » / « il n'y est pas », jamais une partition des golfeurs (5, 10 ou 20 gagnants). Deux couvertures d'un même tournoi ne sont jamais combinées (une couverture par événement dans un combiné).
 
 **Vainqueur d'un tournoi** (golf, v7.25.0) : règle écrite à la main dans `rules.json` (regex) : côté A = Back de n'importe quelle issue du marché `Vainqueur` (`/^(.+)$/`), côté B = Lay de la même issue (`$1`). Un tournoi a ~150 issues : pas de partition en Back seul, la couverture passe par un exchange. Nom affiché (v7.25.1) : `eventDisplayName` rend `nom_event` pour un événement `type: 'competition'` (ses `opponents` sont les golfeurs) ; `issueLabelText` laisse l'issue telle quelle (pas de « 1 » / « 2 » traduits en participant). Liste des résultats (v7.25.2) : `resultEventLabel` ajoute au nom du tournoi le ou les participants pariés dans ce résultat (colonne Événement(s) et recherche).
+
+**Paris perso bet365** (v7.28.0) : marchés combinés d'un même match au format du Tableau (onglet « Pari personnalisé » de bet365, extension Betxtractor ≥ 7.4.50 : base du ticket « BTTS » en préfixe). Issues nommées `BTTS Oui` / `BTTS Non` (`equivalences.json`, compléments l'une de l'autre) : un côté « BTTS Non » se joue en Back de BTTS Non **ou** en Lay de BTTS Oui. Partitions (`rules.json`) :
+- `1X2 & BTTS` : `1 & Oui` / `X & Oui` / `2 & Oui` + BTTS Non ; `BTTS Oui` + `1 & Non` / `X & Non` / `2 & Non` ; les 6 issues ;
+- `BTTS & DC` + l'issue restante du `1X2 & BTTS` + BTTS Non (ex. `1X` + `2 & Oui`) ;
+- règles à motifs sur tout marché `/^BTTS & .+$/` (+ BTTS Non) : `+x` / `-x` d'une même ligne (`$1~+-$2`), `a-b buts - Oui` / `- Non`, `Oui` / `Non`, `1` / `X` / `2`, `MT1` / `MT2` / `Égalité`.
+Les règles de plus de 4 issues ne servent qu'en simple match (`MAX_SIDES_IN_COMBO`).
 
 **Mi-temps / fin de match** : marchés `HT/FT` et `Combi_HT/FT` (myCombi Betclic), issues `1/1` … `2/2` (mi-temps / fin de match), équivalents issue par issue. Partition à 9 issues, et chaque issue contre son Lay.
 

@@ -223,6 +223,8 @@ const MISSION_AMOUNT_MODE: Record<Mission['montantMode'], AmountMode> = {
   mise_min: 'mise_min_par_pari',
   profit_net_min: 'profit_net_min',
   profit_brut: 'profit_brut',
+  // Mise totale sur le site (v7.28.0) : toutes les mises principales du site font le montant
+  mise_totale: 'mise_totale',
 };
 
 function deriveAdvancedParams(sites: Record<string, SiteConfig>): AdvancedParams {
@@ -1517,10 +1519,11 @@ function renderAdvancedSites(sites: string[]) {
           <div class="ff-adv-row">
             <span class="ff-sublabel">Mode montant</span>
             <div class="ff-legs-toggle ff-legs-toggle--sm">
-              ${(['mise_min', 'profit_net_min', 'profit_brut'] as const).map(mode => `
+              ${(['mise_min', 'mise_totale', 'profit_net_min', 'profit_brut'] as const).map(mode => `
                 <button class="ff-btn ff-btn--sm${m.montantMode === mode ? ' ff-btn--active' : ''}"
+                  ${mode === 'mise_totale' ? 'title="Mise totale sur ce site, en un ou plusieurs paris (ex. promo bet365 : 10 € en paris perso)"' : mode === 'mise_min' ? 'title="Mise minimale de chaque pari de ce site"' : ''}
                   onclick="setAdvMissionField(${jsArg(site)},${jsArg(m.id)},'montantMode','${mode}'); rerenderAdvancedSites()">
-                  ${mode === 'mise_min' ? 'Mise min.' : mode === 'profit_net_min' ? 'Profit net' : 'Profit brut'}
+                  ${mode === 'mise_min' ? 'Mise min.' : mode === 'mise_totale' ? 'Mise totale' : mode === 'profit_net_min' ? 'Profit net' : 'Profit brut'}
                 </button>`).join('')}
             </div>
           </div>
@@ -1554,6 +1557,15 @@ function renderAdvancedSites(sites: string[]) {
             <div class="numinput numinput--sm">
               <input type="number" value="${m.coteMinParSelection || ''}" min="1" step="0.05" placeholder="—" onclick="this.select()"
                 oninput="setAdvMissionField(${jsArg(site)},${jsArg(m.id)},'coteMinParSelection',parseFloat(this.value)||0)" />
+            </div>
+          </div>
+          <div class="ff-adv-row">
+            <span class="ff-sublabel" title="Paris perso uniquement : seuls comptent les paris sur des marchés combinés d'un même match (« BTTS & Total buts », « 1X2 & BTTS »… : paris personnalisés bet365 extraits par Betxtractor ≥ 7.4.50).">Paris</span>
+            <div class="ff-legs-toggle ff-legs-toggle--sm">
+              <button class="ff-btn ff-btn--sm${!m.parisPerso ? ' ff-btn--active' : ''}"
+                onclick="setAdvMissionField(${jsArg(site)},${jsArg(m.id)},'parisPerso',false); rerenderAdvancedSites()">Tous</button>
+              <button class="ff-btn ff-btn--sm${m.parisPerso ? ' ff-btn--active' : ''}"
+                onclick="setAdvMissionField(${jsArg(site)},${jsArg(m.id)},'parisPerso',true); rerenderAdvancedSites()">Paris perso</button>
             </div>
           </div>
           <div class="ff-adv-row">

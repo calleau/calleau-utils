@@ -6,6 +6,16 @@ const vp = 'vbet-piwix-2026-11-13';   // VBET (bookmaker) + PIWIx (exchange, Lay
 const dk = 'deux-bookmakers';         // Unibet + « Autre » fictif
 const mc = 'missions-croisees';       // un match, Betclic + Unibet + PIWIx
 const bt = 'betclic-top14-2026-12-05'; // Betclic seul, Top 14 (rugby, nuls à 22 et plus)
+const pp = 'bet365-pari-perso-2026-12-12'; // paris perso bet365 (BTTS & …) + BTTS Betclic / PIWIx
+
+// Promo bet365 (v7.28.0) : 10 € en paris perso de cote ≥ 2, en une ou plusieurs fois.
+export const persoMission = (over = {}) => mission({ id: 'promo', montantMode: 'mise_totale', montant: 10, coteMin: 2, parisPerso: true, ...over });
+export const persoOpts = (fx, over = {}) => opts(fx, {
+  allowedNLegs: [1], allowSeq: false, amountMode: 'mise_totale', amount: 10,
+  amountConstraints: [{ mode: 'mise_totale', amount: 10, site: 'Bet365' }],
+  sites: { Bet365: site({ missions: [persoMission()] }), Betclic: site(), PIWIx: site() },
+  ...over,
+});
 
 // Missions Gagner, mise min. 5 € : Betclic à 2,5, Unibet à 3 (exemple du 29/11/2026).
 const crossSites = (unibet = true) => ({
@@ -116,5 +126,10 @@ export const scenarios = [
       betType: 'fb', allowedNLegs: [1, 2], minStakes: { PIWIx: 7 },
       sites: { PIWIx: site(), VBET: site({ freebetAmount: 10, freebetPriority: 1 }) },
     }),
+  },
+  {
+    name: 'cash-pari-perso', fixture: pp,
+    doc: 'Cash, promo bet365 : mission mise totale 10 € en paris perso de cote 2+, couverture BTTS Non (Betclic, PIWIx Back / Lay)',
+    opts: fx => persoOpts(fx),
   },
 ].map(s => ({ ...s, build: () => { const fx = fixture(s.fixture); return { fx, o: s.opts(fx) }; } }));

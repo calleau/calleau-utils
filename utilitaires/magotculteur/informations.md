@@ -175,6 +175,7 @@ Quand on ajoute une mission pour un site les paramètres suivants sont remplissa
 - Objectif
 - Cote minimum
 - Cote minimum par séléction
+- Paris (tous / paris perso, v7.28.0)
 - Sélections min. par pari
 
 ##### Importance
@@ -191,11 +192,15 @@ Indique que qu'un covering set peut tout de même être proposé, même si il ne
 
 ##### Montant misé
 Selecteur (radio-group boutons)
-Trois options "Mise minimale par pari", "Profit net minimum" ou "Profit brut"
+Quatre options "Mise min." (mise minimale par pari), "Mise totale" (v7.28.0), "Profit net" (profit net minimum) ou "Profit brut"
 
 ###### Mise minimale par pari
 Corresponds au montant minimum de la mise de chaque pari d'un covering set placé sur le site en question.
 Si la mise n'est pas indiqué pour un site 
+
+###### Mise totale (v7.28.0)
+Le total des mises des paris placés sur le site qui remplissent les autres critères de la mission (cote minimum, paris perso…) doit atteindre le montant, **en une ou plusieurs fois** : plusieurs paris plus petits comptent ensemble. Les mises de ces paris principaux font exactement ce montant (contrainte de montant « mise totale » limitée au site).
+Exemple : promo bet365 « miser 10 € en paris personnalisés de 3 sélections, cote 2 minimum, en une ou plusieurs fois » → mission bet365 obligatoire, Mise totale 10 €, Cote min. 2, Paris perso : BTTS & +4,5 (3,92 €) et BTTS & -4,5 (6,08 €) chez bet365, couverts par un Lay de BTTS Oui sur PIWIx.
 
 ###### Profit net minimum
 Le profit net (gain - mise) minimum de tous les paris d'un covering set placé sur le site en question doit alors être du montant indiqué.
@@ -223,6 +228,11 @@ Corresponds à la côte minimum des paris qui sont placé sur le site principal.
 
 ##### Cote minimum par séléction
 Corresponds à la côte minimum par séléction des paris qui sont placé sur le site principal.
+
+##### Paris (v7.28.0)
+Selecteur (radio-group boutons) : "Tous" (défaut) ou "Paris perso".
+"Paris perso" : seuls comptent pour la mission les paris dont toutes les sélections sont des **paris personnalisés**, c'est-à-dire des marchés combinés d'un même match, nommés « A & B » au format du Tableau (« BTTS & Total buts », « BTTS & DC », « 1X2 & BTTS »… : onglet « Pari personnalisé » de bet365 extrait par Betxtractor ≥ 7.4.50). Un pari perso est **une** sélection pour « Sélections min. par pari » (un seul match) : le nombre de sélections du pari perso (ex. 3 : Équipe 1 +0,5, Équipe 2 +0,5 et la 3ᵉ) est déjà dans sa construction.
+Un pari sur un marché ordinaire du site n'est alors jamais principal pour cette mission (il peut servir de couverture).
 
 ##### Sélections min. par pari
 Selecteur (radio-group boutons)

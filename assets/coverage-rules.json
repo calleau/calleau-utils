@@ -75,6 +75,169 @@
 		]
 	},
 	{
+		"issues": 4,
+		"A": [
+			{ "market": "1X2 & BTTS", "issue": "1 & Oui", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "1X2 & BTTS", "issue": "X & Oui", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "1X2 & BTTS", "issue": "2 & Oui", "betType": "Back" }
+		],
+		"D": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 4,
+		"A": [
+			{ "market": "BTTS", "issue": "Oui", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Non", "betType": "Lay" }
+		],
+		"B": [
+			{ "market": "1X2 & BTTS", "issue": "1 & Non", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "1X2 & BTTS", "issue": "X & Non", "betType": "Back" }
+		],
+		"D": [
+			{ "market": "1X2 & BTTS", "issue": "2 & Non", "betType": "Back" }
+		]
+	},
+	{
+		"issues": 6,
+		"A": [
+			{ "market": "1X2 & BTTS", "issue": "1 & Oui", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "1X2 & BTTS", "issue": "X & Oui", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "1X2 & BTTS", "issue": "2 & Oui", "betType": "Back" }
+		],
+		"D": [
+			{ "market": "1X2 & BTTS", "issue": "1 & Non", "betType": "Back" }
+		],
+		"E": [
+			{ "market": "1X2 & BTTS", "issue": "X & Non", "betType": "Back" }
+		],
+		"F": [
+			{ "market": "1X2 & BTTS", "issue": "2 & Non", "betType": "Back" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "BTTS & DC", "issue": "1X", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "1X2 & BTTS", "issue": "2 & Oui", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "BTTS & DC", "issue": "X2", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "1X2 & BTTS", "issue": "1 & Oui", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "BTTS & DC", "issue": "12", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "1X2 & BTTS", "issue": "X & Oui", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "/^BTTS & .+$/", "issue": "/^([+-])(\\d+,\\d+)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "$market", "issue": "$1~+-$2", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "/^BTTS & .+$/", "issue": "/^(.+) - Oui$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "$market", "issue": "$1 - Non", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "/^BTTS & .+$/", "issue": "Oui", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "$market", "issue": "Non", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 4,
+		"A": [
+			{ "market": "/^BTTS & .+$/", "issue": "1", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "$market", "issue": "X", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "$market", "issue": "2", "betType": "Back" }
+		],
+		"D": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 4,
+		"A": [
+			{ "market": "/^BTTS & .+$/", "issue": "MT1", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "$market", "issue": "MT2", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "$market", "issue": "Égalité", "betType": "Back" }
+		],
+		"D": [
+			{ "market": "BTTS", "issue": "Non", "betType": "Back" },
+			{ "market": "BTTS", "issue": "Oui", "betType": "Lay" }
+		]
+	},
+	{
 		"issues": 2,
 		"A": [
 			{ "market": "/^Total .+$/", "issue": "/^([+-])(\\d+,\\d+)$/", "betType": "Back" },
