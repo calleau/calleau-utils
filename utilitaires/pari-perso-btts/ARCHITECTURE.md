@@ -79,3 +79,11 @@ Tableau de toutes les cotes du match, une colonne par site : **bet365 en premier
 | `pari-perso-btts.js` | Lecture de l'export, partitions, couverture, connexion et récupération, rendu ; fonctions pures exportées pour node (`module.exports`) |
 | `pari-perso-btts.css` | Styles propres (préfixe `pp-`), couleurs des sites de `theme.css` |
 | `versions.js` | Version (widget des versions) |
+
+## Enregistrement dans Cotorico (v1.3.0)
+
+Après chaque « Récupérer » réussi, l'envoi est **automatique**, mais seulement pour un compte **ADMIN de Cotorico** : au chargement (et au retour sur l'onglet, au changement d'instance), `GET <cotorico>/api/pari-perso` avec la session ; tant que la réponse n'est pas 200, rien n'est envoyé ni affiché (compte d'un ami connecté à Betxtractor-3000 seulement). Instance : cotorico.calleau.org, ou uat.cotorico.calleau.org avec Betxtractor-3000 UAT.
+
+`POST <cotorico>/api/pari-perso` (`sendToCotorico`) : `{ key, event (match, cotes de tous les sites fusionnées : bet365, marchés simples, combos), settings (mise, cote min., commission), fetch (instance, compétition, état par site, combos), utility (version, meilleure option : partition, cote équivalente, paris, couverture, résultat) }`. Cotorico enregistre l'envoi (un scan de sa surveillance « Pari perso bet365 ») et fait calculer les meilleures combinaisons par l'API du Magotculteur (mission « Mise totale » et « Paris perso », v7.28.0) ; statistiques dans Cotorico (page Stats, « Pari perso bet365 »).
+
+Sous la récupération : « Cotorico : enregistré, calcul du Magotculteur en cours → voir le scan » (lien vers le scan), ou l'erreur. Indication « · enregistré dans Cotorico » à côté de la connexion quand l'envoi est actif.

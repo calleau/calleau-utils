@@ -16,8 +16,8 @@
 
 	const STORAGE_KEY = 'pari-perso-btts:v1';
 	const ENVS = {
-		prod: { betx: 'https://betxtractor-3000.calleau.org', auth: 'https://auth.calleau.org' },
-		uat:  { betx: 'https://uat.betxtractor-3000.calleau.org', auth: 'https://uat.auth.calleau.org' },
+		prod: { betx: 'https://betxtractor-3000.calleau.org', auth: 'https://auth.calleau.org', cotorico: 'https://cotorico.calleau.org' },
+		uat:  { betx: 'https://uat.betxtractor-3000.calleau.org', auth: 'https://uat.auth.calleau.org', cotorico: 'https://uat.cotorico.calleau.org' },
 	};
 	const SITES = ['Betclic', 'Unibet', 'Winamax', 'PMU', 'Betify', 'PIWIx'];
 	const SOURCE = 'Bet365';
@@ -35,6 +35,8 @@
 		stake: 10, min: 2, com: 3, env: 'prod', json: '', eventKey: null,
 		sites: [...SITES], fetched: {}, simple: true, combo: true,
 		data: null, conn: { status: 'checking' }, busy: false, onlyValid: true,
+		// Enregistrement dans Cotorico (v1.3.0) : seulement si le compte y est ADMIN (GET /api/pari-perso = 200)
+		cotorico: { status: 'unknown' },
 	};
 
 	function load() {
@@ -219,6 +221,54 @@
 
 	const env = () => ENVS[state.env];
 
+	/** Accès à Cotorico (compte ADMIN) : sinon rien n'est envoyé ni affiché. */
+	async function checkCotorico() {
+		try {
+			const r = await fetch(`${env().cotorico}/api/pari-perso`, { credentials: 'include' });
+			const body = r.ok ? await r.json() : null;
+			state.cotorico = body?.enabled ? { status: 'ok', user: body.user } : { status: 'off' };
+		} catch {
+			state.cotorico = { status: 'off' };
+		}
+		renderConn();
+	}
+
+	/**
+	 * Envoi à Cotorico après une récupération réussie : match avec les cotes de tous les sites, réglages, récupération
+	 * Betxtractor-3000 et meilleure option de l'utilitaire. Cotorico enregistre (un scan) et fait calculer le Magotculteur.
+	 */
+	async function sendToCotorico(key, entry, result) {
+		if (state.cotorico.status !== 'ok') return null;
+		const { top } = analysis(entry);
+		const payload = {
+			key,
+			event: { ...entry, markets: mergedMarkets(entry) },
+			settings: { stake: num(state.stake), minOdds: num(state.min), commission: num(state.com) },
+			fetch: {
+				env: state.env, competition: result.competition?.canonical ?? null, match: result.match?.key ?? null,
+				sites: (result.sites || []).map(s => ({ site: s.site, ok: !!s.ok, ...(s.error ? { error: s.error } : {}) })),
+				combos: (result.combos || []).map(c => ({ site: c.site, odds: c.odds?.length || 0, errors: c.errors?.length || 0, ...(c.error ? { error: c.error } : {}) })),
+			},
+			utility: {
+				version: window.CURRENT_VERSION || null,
+				best: top ? {
+					label: top.label, S: top.S, profit: top.best ? top.best.profit : null,
+					legs: top.legs.map((l, i) => ({ label: `BTTS & ${l.label}`, site: l.site, odds: l.odds, stake: top.stakes[i] })),
+					cover: top.best ? { type: top.best.type, site: top.best.site, odds: top.best.odds, stake: top.best.stake } : null,
+				} : null,
+			},
+		};
+		try {
+			const r = await fetch(`${env().cotorico}/api/pari-perso`, {
+				method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+			});
+			const body = await r.json().catch(() => ({}));
+			return r.ok ? { scanId: body.scanId, url: body.url } : { error: body.error || `HTTP ${r.status}` };
+		} catch (error) {
+			return { error: error.message };
+		}
+	}
+
 	async function checkConn() {
 		state.conn = { status: 'checking' };
 		renderConn();
@@ -243,6 +293,7 @@
 		const c = state.conn;
 		el.className = 'pp-conn-status' + (c.status === 'ok' ? ' is-ok' : c.status === 'ko' ? ' is-ko' : '');
 		el.textContent = c.status === 'checking' ? 'Vérification de la connexion…' : c.status === 'ok' ? `Connecté : ${c.who}` : c.reason;
+		if (c.status === 'ok' && state.cotorico.status === 'ok') el.textContent += ' · enregistré dans Cotorico';
 		const login = $('pp-login');
 		login.hidden = !(c.status === 'ko' && c.login);
 		const back = new URL(location.href);
@@ -304,7 +355,17 @@
 			});
 			const body = await r.json().catch(() => ({}));
 			if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
-			state.fetched[state.eventKey] = { at: new Date().toISOString(), env: state.env, result: body };
+			const key = state.eventKey;
+			state.fetched[key] = { at: new Date().toISOString(), env: state.env, result: body };
+			// Enregistrement automatique (compte ADMIN de Cotorico seulement)
+			if (state.cotorico.status === 'ok') {
+				state.fetched[key].cotorico = { pending: true };
+				sendToCotorico(key, entry, body).then(res => {
+					if (state.fetched[key]) state.fetched[key].cotorico = res;
+					save();
+					renderFetchResult();
+				});
+			}
 			info.textContent = `Récupéré en ${Math.round((Date.now() - started) / 1000)} s`;
 			save();
 		} catch (error) {
@@ -385,11 +446,26 @@
 		const found = r.match
 			? `Match trouvé : <b>${esc(r.match.key)}</b> (${esc(r.competition?.canonical || '')})`
 			: `<span class="pp-neg">Match introuvable chez les autres sites</span>${r.candidates?.length ? ` — matchs vus dans la fenêtre : ${esc(r.candidates.join(' ; '))}` : ''}`;
+		const cot = saved.cotorico;
+		const cotorico = !cot ? '' : cot.pending ? '<div class="pp-sub">Cotorico : enregistrement…</div>'
+			: cot.url ? `<div class="pp-sub">Cotorico : enregistré, calcul du Magotculteur en cours → <a href="${esc(cot.url)}" target="_blank" rel="noopener">voir le scan</a></div>`
+			: `<div class="pp-sub pp-neg">Cotorico : échec de l'enregistrement (${esc(cot.error || '?')})</div>`;
 		box.innerHTML = `
 			<div>${found} · ${esc(dateLabel(saved.at))}${saved.env !== 'prod' ? ' (UAT)' : ''}</div>
 			<div class="pp-site-status">${chips}${comboChips}</div>
-			${errors}`;
+			${errors}
+			${cotorico}`;
 		box.hidden = false;
+	}
+
+	/** Partitions évaluées et meilleure option jouable, pour un match (rendu et envoi à Cotorico). */
+	function analysis(entry) {
+		const T = num(state.stake), minOdds = num(state.min), c = num(state.com) / 100;
+		const markets = mergedMarkets(entry);
+		const covers = coverOptions(markets);
+		const all = buildPartitions(entry, markets).map(p => evaluate(p, covers, T, minOdds, Number.isFinite(c) ? c : 0));
+		all.sort((a, b) => (b.valid - a.valid) || (b.score - a.score));
+		return { T, minOdds, c, markets, covers, all, top: all.find(p => p.valid) };
 	}
 
 	function render() {
@@ -400,13 +476,8 @@
 		const best = $('pp-best'), parts = $('pp-partitions'), others = $('pp-others');
 		if (!entry) { best.hidden = parts.hidden = others.hidden = true; return; }
 
-		const T = num(state.stake), minOdds = num(state.min), c = num(state.com) / 100;
-		const markets = mergedMarkets(entry);
-		const covers = coverOptions(markets);
-		const all = buildPartitions(entry, markets).map(p => evaluate(p, covers, T, minOdds, Number.isFinite(c) ? c : 0));
-		all.sort((a, b) => (b.valid - a.valid) || (b.score - a.score));
+		const { T, minOdds, markets, all, top } = analysis(entry);
 		const shown = state.onlyValid ? all.filter(p => p.valid) : all;
-		const top = all.find(p => p.valid);
 
 		// Meilleure option
 		if (top) {
@@ -517,7 +588,7 @@
 		});
 		$('pp-event').addEventListener('change', e => { state.eventKey = e.target.value; save(); render(); });
 		$('pp-env').value = state.env;
-		$('pp-env').addEventListener('change', e => { state.env = e.target.value; save(); checkConn(); });
+		$('pp-env').addEventListener('change', e => { state.env = e.target.value; save(); checkConn(); checkCotorico(); });
 		$('pp-sites').addEventListener('change', e => {
 			const site = e.target.dataset.site;
 			if (!site) return;
@@ -534,7 +605,7 @@
 			if (e.target.id === 'pp-only-valid') { state.onlyValid = e.target.checked; save(); render(); }
 		});
 		// Retour d'une connexion faite dans un autre onglet
-		window.addEventListener('focus', () => { if (state.conn.status !== 'ok') checkConn(); });
+		window.addEventListener('focus', () => { if (state.conn.status !== 'ok') checkConn(); if (state.cotorico.status !== 'ok') checkCotorico(); });
 	}
 
 	async function init() {
@@ -553,6 +624,7 @@
 		}
 		onJson();
 		checkConn();
+		checkCotorico();
 	}
 
 	// Fonctions pures exposées pour les tests (node)
