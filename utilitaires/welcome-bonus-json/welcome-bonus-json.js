@@ -1,7 +1,10 @@
 /* ===========================================================================
-   Welcome Bonus (JSON) — v2.0.0
+   Welcome Bonus (JSON) — v2.2.0
    Multi-comptes, multi-règles (coverage-rules.json), Back + Lay,
    recherche de partitions optimales avec sites bonus + sites de couverture.
+   v2.2.0 : cotes reçues de Betxtractor-3000 (« Ouvrir avec » → ?source=betx3000,
+   postMessage comme le Magotculteur) ; fichier exporté par Betxtractor-3000
+   (format "betx3000-export") accepté tel quel dans la zone JSON.
    =========================================================================== */
 
 const ACCENT_COLORS    = ['#5C899D', '#C07850', '#7BA18A', '#9B7EC4', '#C4A255', '#D17A8C', '#6B9AC4', '#A89060'];
@@ -1042,8 +1045,12 @@ async function onJsonChange() {
 	const errEl = document.getElementById('wbj-json-error');
 	resetResults();
 	if (!raw) { _data = null; _parsedEvents = []; _setBases = []; _allSites = []; errEl.hidden = true; renderBonusSites(); return; }
-	try { _data = JSON.parse(raw); errEl.hidden = true; }
-	catch (e) { _data = null; _parsedEvents = []; _setBases = []; _allSites = []; errEl.textContent = 'JSON invalide : ' + e.message; errEl.hidden = false; renderBonusSites(); return; }
+	try { _data = unwrapBetx3000(JSON.parse(raw)); errEl.hidden = true; }
+	catch (e) {
+		_data = null; _parsedEvents = []; _setBases = []; _allSites = [];
+		errEl.textContent = (e instanceof SyntaxError ? 'JSON invalide : ' : '') + e.message;
+		errEl.hidden = false; renderBonusSites(); return;
+	}
 	_parsedEvents = parseEvents(_data);
 	_setBases = buildSetBases(_parsedEvents, _coverageRules);
 	const allSitesSet = new Set();
@@ -1071,11 +1078,83 @@ function resetResults() {
 	document.getElementById('error-container').innerHTML = '';
 }
 
+/* ── Betxtractor-3000 ────────────────────────────────────────────────────── */
+
+/**
+ * Fichier de l'interface Betxtractor-3000 (« Télécharger / Copier le JSON ») : extractions brutes
+ * (pour l'extension) + leur version au format du Tableau, la seule utilisée ici.
+ */
+function unwrapBetx3000(parsed) {
+	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.format !== 'betx3000-export') return parsed;
+	if (!parsed.tableau || typeof parsed.tableau !== 'object') {
+		throw new Error('Fichier Betxtractor-3000 sans cotes au format du Tableau'
+			+ (parsed.conversionError ? ` (${parsed.conversionError})` : '') + ' : importez-le dans l\'extension puis « Ouvrir avec… ».');
+	}
+	return parsed.tableau;
+}
+
+// Mêmes origines que le Magotculteur (src/app.ts)
+const BETX3000_ORIGINS = ['https://betxtractor-3000.calleau.org', 'https://uat.betxtractor-3000.calleau.org'];
+const isBetx3000Origin = origin =>
+	BETX3000_ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+const BETX3000_WAIT_MS = 3 * 60 * 1000;
+
+/**
+ * Page ouverte par « Ouvrir avec → Bonus de bienvenue (JSON) » de Betxtractor-3000 (?source=betx3000) :
+ * annonce à la page d'origine qu'elle est prête ("welcome-bonus-json:ready", toutes les secondes tant
+ * que rien n'est reçu), puis reçoit les cotes au format du Tableau par postMessage (origine vérifiée).
+ */
+function receiveFromBetx3000() {
+	const params = new URLSearchParams(location.search);
+	if (params.get('source') !== 'betx3000') return;
+	const info = document.getElementById('wbj-json-info');
+	const setInfo = (text, isError = false) => {
+		info.textContent = text;
+		info.classList.toggle('wbj-json-info--error', isError);
+		info.hidden = false;
+	};
+	const opener = window.opener;
+	if (!opener) {
+		setInfo('Page ouverte depuis Betxtractor-3000, mais sa fenêtre n\'est plus là : relancez « Ouvrir avec ».', true);
+		return;
+	}
+	setInfo('Réception des cotes de Betxtractor-3000…');
+
+	const ping = () => { try { opener.postMessage({ type: 'welcome-bonus-json:ready' }, '*'); } catch {} };
+	const interval = setInterval(ping, 1000);
+	const timeout = setTimeout(() => finish('Aucune cote reçue de Betxtractor-3000 : relancez « Ouvrir avec ».', true), BETX3000_WAIT_MS);
+	function finish(text, isError = false) {
+		clearInterval(interval);
+		clearTimeout(timeout);
+		window.removeEventListener('message', onMessage);
+		// Rechargement de la page : pas de nouvelle attente
+		params.delete('source');
+		history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
+		setInfo(text, isError);
+	}
+	async function onMessage(e) {
+		if (e.source !== opener || !isBetx3000Origin(e.origin)) return;
+		const d = e.data;
+		if (d?.type === 'betx3000:tableau' && d.tableau && typeof d.tableau === 'object') {
+			const n = Object.keys(d.tableau).length;
+			const sites = Array.isArray(d.stats?.sites) && d.stats.sites.length ? ` — ${d.stats.sites.join(', ')}` : '';
+			finish(`Cotes reçues de Betxtractor-3000 : ${n} match(s)${sites}.`);
+			document.getElementById('wbj-json').value = JSON.stringify(d.tableau);
+			await onJsonChange();
+		} else if (d?.type === 'betx3000:error') {
+			finish(`Betxtractor-3000 : ${d.error || 'conversion impossible'}`, true);
+		}
+	}
+	window.addEventListener('message', onMessage);
+	ping();
+}
+
 /* ── Démarrage ───────────────────────────────────────────────────────────── */
 Promise.all([loadSitesInfo(), loadCoverageRules()]).then(() => {
 	renderBonusSites();
 	updateCalcBtn();
 });
+receiveFromBetx3000();
 
 /* ── VERSIONS ────────────────────────────────────────────────────────────── */
 document.getElementById('footer-version').textContent =

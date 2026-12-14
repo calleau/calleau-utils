@@ -59,6 +59,16 @@
 	margin: 0;
 }
 
+/* Réception des cotes de Betxtractor-3000 (« Ouvrir avec ») */
+.wbj-json-info {
+	font-size: 0.85rem;
+	color: var(--color-text-muted, #888);
+	margin: 0;
+}
+.wbj-json-info--error {
+	color: #c0392b;
+}
+
 .wbj-paste-btn {
 	font-size: 0.85rem;
 	padding: 0.3rem 0.7rem;
