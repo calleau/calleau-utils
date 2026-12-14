@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.28.0 (paris perso : règles de couverture, mission « Mise totale » et « Paris perso »). La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.29.0 (basket : Vainqueur & Total points et son MyCombi Betclic ; v7.28.0 : paris perso, règles de couverture, mission « Mise totale » et « Paris perso »). La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -230,6 +230,11 @@ Côté moteur (`getCoverSets`) :
 - `BTTS & DC` + l'issue restante du `1X2 & BTTS` + BTTS Non (ex. `1X` + `2 & Oui`) ;
 - règles à motifs sur tout marché `/^BTTS & .+$/` (+ BTTS Non) : `+x` / `-x` d'une même ligne (`$1~+-$2`), `a-b buts - Oui` / `- Non`, `Oui` / `Non`, `1` / `X` / `2`, `MT1` / `MT2` / `Égalité`.
 Les règles de plus de 4 issues ne servent qu'en simple match (`MAX_SIDES_IN_COMBO`).
+
+**Basket, Vainqueur & Total points** (v7.29.0) : vainqueur prolongations incluses + plus / moins de points du match, issues `1 & +210,5` / `2 & -210,5` (jamais de nul). Marché `Vainqueur & Total points` = les marchés tout faits de Betclic, Unibet, Winamax et Betify (ligne principale), `Combi_Vainqueur & Total points` = le même pari en MyCombi Betclic sur plusieurs lignes (Betxtractor-3000 ≥ 0.58.0, noms rangés par le `ComboNormalizer` de l'extension ≥ 7.4.54). Deux règles écrites à la main dans `rules.json` (côté A en regex sur les deux marchés, autres côtés : les deux marchés en alternatives) :
+- 3 issues : `A & ±x` / `A & ∓x` (même équipe, autre côté du total, `$2~+-$3`) / vainqueur de l'autre équipe (`12|$1~12` en Back, ou `12|$1` en Lay) ;
+- 4 issues : `1 & +x` / `1 & -x` / `2 & +x` / `2 & -x`.
+`isPersoMarket` exclut `Vainqueur & Total points` (marché tout fait, jamais construit par le joueur) : pour une mission « Paris perso » (ex. Betclic « gagner un MyCombi de cote ≥ 3 »), seul le `Combi_` compte. Avec l'objectif Gagner, le moteur trouve aussi deux MyCombi d'une même équipe (`1 & +x` et `1 & -x`, tous deux de cote ≥ 3) couverts par la victoire de l'autre équipe : la mission réussit dès que l'équipe gagne (test `basket-vainqueur-total.test.mjs`, cotes du 14/12/2026).
 
 **Mi-temps / fin de match** : marchés `HT/FT` et `Combi_HT/FT` (myCombi Betclic), issues `1/1` … `2/2` (mi-temps / fin de match), équivalents issue par issue. Partition à 9 issues, et chaque issue contre son Lay.
 

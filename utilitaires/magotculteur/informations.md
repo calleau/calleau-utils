@@ -233,6 +233,7 @@ Corresponds à la côte minimum par séléction des paris qui sont placé sur le
 Selecteur (radio-group boutons) : "Tous" (défaut) ou "Paris perso".
 "Paris perso" : seuls comptent pour la mission les paris dont toutes les sélections sont des **paris personnalisés**, c'est-à-dire des marchés combinés d'un même match, nommés « A & B » au format du Tableau (« BTTS & Total buts », « BTTS & DC », « 1X2 & BTTS »… : onglet « Pari personnalisé » de bet365 extrait par Betxtractor ≥ 7.4.50). Un pari perso est **une** sélection pour « Sélections min. par pari » (un seul match) : le nombre de sélections du pari perso (ex. 3 : Équipe 1 +0,5, Équipe 2 +0,5 et la 3ᵉ) est déjà dans sa construction.
 Un pari sur un marché ordinaire du site n'est alors jamais principal pour cette mission (il peut servir de couverture).
+Basket (v7.29.0) : le MyCombi Betclic « Combi_Vainqueur & Total points » (Betxtractor-3000 ≥ 0.58.0) est un pari perso ; « Vainqueur & Total points » ne l'est pas : ce nom ne désigne que les marchés tout faits (Betclic, Unibet, Winamax, Betify), qui servent de couverture.
 
 ##### Sélections min. par pari
 Selecteur (radio-group boutons)

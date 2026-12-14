@@ -201,6 +201,38 @@
 		]
 	},
 	{
+		"issues": 3,
+		"A": [
+			{ "market": "/^(Combi_)?Vainqueur & Total points$/", "issue": "/^([12]) & ([+-])([0-9]+(?:,[0-9]+)?)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Vainqueur & Total points", "issue": "$1 & $2~+-$3", "betType": "Back" },
+			{ "market": "Combi_Vainqueur & Total points", "issue": "$1 & $2~+-$3", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "12", "issue": "$1~12", "betType": "Back" },
+			{ "market": "12", "issue": "$1", "betType": "Lay" }
+		]
+	},
+	{
+		"issues": 4,
+		"A": [
+			{ "market": "/^(Combi_)?Vainqueur & Total points$/", "issue": "/^1 & ([+-])([0-9]+(?:,[0-9]+)?)$/", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "Vainqueur & Total points", "issue": "1 & $1~+-$2", "betType": "Back" },
+			{ "market": "Combi_Vainqueur & Total points", "issue": "1 & $1~+-$2", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "Vainqueur & Total points", "issue": "2 & $1$2", "betType": "Back" },
+			{ "market": "Combi_Vainqueur & Total points", "issue": "2 & $1$2", "betType": "Back" }
+		],
+		"D": [
+			{ "market": "Vainqueur & Total points", "issue": "2 & $1~+-$2", "betType": "Back" },
+			{ "market": "Combi_Vainqueur & Total points", "issue": "2 & $1~+-$2", "betType": "Back" }
+		]
+	},
+	{
 		"issues": 2,
 		"A": [
 			{ "market": "Top 5", "issue": "/^(.+)$/", "betType": "Back" }

@@ -869,8 +869,15 @@ function patchLayBets(bets: BetDetail[], groupInfos: LegGroupInfo[]): void {
 // cash (spécification) : les paris freebet ne comptent pas. Les Lay non plus : ils ne servent
 // qu'à couvrir (pas de mission sur un exchange, C3).
 // Pari perso (v7.28.0) : marché combiné d'un même match, nommé « A & B » au format du Tableau
-// (paris personnalisés bet365 « BTTS & Total buts », « 1X2 & BTTS »…).
-export const isPersoMarket = (marketName: string): boolean => / & /.test(String(marketName || ''));
+// (paris personnalisés bet365 « BTTS & Total buts », « 1X2 & BTTS »…, MyCombi Betclic
+// « Combi_Vainqueur & Total points »). Sauf « Vainqueur & Total points » (v7.29.0) : ce nom
+// ne désigne que les marchés tout faits du basket (Betclic, Unibet, Winamax, Betify), pas un
+// pari construit par le joueur ; sa version MyCombi est « Combi_Vainqueur & Total points ».
+const READY_MADE_COMBINED = new Set(['vainqueur & total points']);
+export const isPersoMarket = (marketName: string): boolean => {
+  const name = String(marketName || '');
+  return / & /.test(name) && !READY_MADE_COMBINED.has(name.trim().toLowerCase());
+};
 
 function betMeetsMission(data: any, bet: BetDetail, site: string, mission: Mission): boolean {
   if (bet.site !== site || bet.betType === 'fb' || bet.legs.some(l => l.betType === 'Lay')) return false;
