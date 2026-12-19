@@ -2224,7 +2224,9 @@ interface BoundAssignment {
 
 // `feasibilityOnly` : sans plancher à comparer, seulement −∞ (répartition impossible) ou +∞.
 function simultProfitBound(data: any, betsLegsArray: LegRef[][], opts: EngineOpts, assign?: BoundAssignment, feasibilityOnly = false): ProfitBound {
-  if (opts.betType !== 'cash' || ((opts.boostPct ?? 0) > 0 && opts.boostSite)) return NO_BOUND;
+  if ((opts.boostPct ?? 0) > 0 && opts.boostSite) return NO_BOUND;
+  if (opts.betType === 'fb') return freebetProfitBound(data, betsLegsArray, opts, assign, feasibilityOnly);
+  if (opts.betType !== 'cash') return NO_BOUND;
   const n = betsLegsArray.length;
   const sites = Object.keys(opts.sites);
   const B: number[] = [];
@@ -2303,6 +2305,126 @@ function simultProfitBound(data: any, betsLegsArray: LegRef[][], opts: EngineOpt
     }
   }
   return { any, guaranteed: Math.min(any, guaranteed) };
+}
+
+// ===== BORNE DE PROFIT EN FREEBET (v7.32.0) =====
+// Tout résultat Freebet a le même résultat net P sur chaque issue (retour T) : freebet f_k à la
+// cote o_k (gain net f_k × (o_k − 1)) ou cash c_k à la cote e_k, P = T − Σ c. Rapporté au freebet
+// utilisé F = Σ f, P / F = (1 − Σ_cash 1/e) / Σ_fb 1/(o − 1) : au plus r_max, le même rapport avec
+// les meilleures cotes, chaque issue en freebet ou en cash (programme fractionnaire : optimum à un
+// sommet ; issues triées par a/b, a = meilleure cote fb − 1, b = meilleure cote cash, les
+// premières en freebet). Vrai aussi pour la priorité 2 (P / (F1 + F2) = taux global), le pari
+// d'un site en priorité 1 joué en cash pour une mission, et plusieurs sites en priorité 1
+// (programme linéaire, chaque freebet joué en entier). Profit ≤ r_max × F_max (F_min si r_max
+// < 0) ; F = freebets en priorité 1 (« Mise fb totale », le cas de Cotorico), relevé par la mise
+// min. par pari (montant × max(o − 1) × Σ 1/(o − 1)) ou le profit min. (montant × Σ 1/(o − 1)),
+// + freebets en priorité 2 (plafonnés au montant du site). Pas de borne si des mises minimales
+// par site peuvent tout relever (facteur inconnu).
+interface FbBoundCtx { p1: string[]; fbSites: string[]; p2: string[]; totalFB: number; p2Total: number; usable: boolean }
+const fbBoundCtxCache = new WeakMap<EngineOpts, FbBoundCtx>();
+
+function fbBoundCtx(opts: EngineOpts): FbBoundCtx {
+  let c = fbBoundCtxCache.get(opts);
+  if (c) return c;
+  const p1 = getObligatorySites(opts);
+  const p2 = p1.length && opts.allowMulti
+    ? Object.entries(opts.sites).filter(([s, cfg]) => cfg.freebetPriority === 2 && cfg.freebetAmount > 0 && !p1.includes(s)).map(([s]) => s)
+    : [];
+  let totalFB = p1.reduce((s, site) => s + (opts.sites[site]?.freebetAmount ?? 0), 0);
+  if (totalFB <= 0) totalFB = opts.amount;
+  c = {
+    p1, p2, totalFB,
+    // Sans site en priorité 1, tous les paris (hors Lay) sont des freebets, sur n'importe quel site.
+    fbSites: p1.length ? [...p1, ...p2] : Object.keys(opts.sites),
+    p2Total: p2.reduce((s, site) => s + opts.sites[site].freebetAmount, 0),
+    usable: !(opts.minStakes && Object.values(opts.minStakes).some(v => v > 0) && stakesScalable(opts)),
+  };
+  fbBoundCtxCache.set(opts, c);
+  return c;
+}
+
+// Plus grand (1 − Σ_{k∉S} 1/b_k) / Σ_{k∈S} 1/a_k, S non vide ; a_k ≤ 0 : pari forcément en cash,
+// b_k ≤ 0 : forcément en freebet. −∞ si aucune répartition possible.
+function bestFbRate(a: number[], b: number[]): number {
+  let num = 1, den = 0;
+  const optional: number[] = [];
+  for (let k = 0; k < a.length; k++) {
+    if (a[k] <= 0 && b[k] <= 0) return -Infinity;
+    if (a[k] <= 0) num -= 1 / b[k];
+    else if (b[k] <= 0) den += 1 / a[k];
+    else { num -= 1 / b[k]; optional.push(k); }
+  }
+  optional.sort((x, y) => a[y] / b[y] - a[x] / b[x]);
+  let best = den > 0 ? num / den : -Infinity;
+  for (const k of optional) {
+    num += 1 / b[k];
+    den += 1 / a[k];
+    if (num / den > best) best = num / den;
+  }
+  return best;
+}
+
+function freebetProfitBound(data: any, betsLegsArray: LegRef[][], opts: EngineOpts, assign?: BoundAssignment, feasibilityOnly = false): ProfitBound {
+  const ctx = fbBoundCtx(opts);
+  if (!ctx.usable) return NO_BOUND;
+  const n = betsLegsArray.length;
+  const info = (k: number, s: string) => assign ? assign.info(k, s) : legGroupInfo(data, betsLegsArray[k], s);
+  if (feasibilityOnly) {
+    if (assign) for (let k = 0; k < n; k++) if (!info(k, assign.sites[k])) return IMPOSSIBLE;
+    return NO_BOUND;
+  }
+  const allSites = Object.keys(opts.sites);
+  const a: number[] = [], b: number[] = [];
+  // Cotes fb − 1 des sites en priorité 1 (pour la mise min. par pari)
+  let maxA1 = 0, sumInvA1 = 0;
+  for (let k = 0; k < n; k++) {
+    let ak = 0, bk = 0;
+    const fbCapable = (s: string) => ctx.fbSites.includes(s);
+    if (assign) {
+      // Son site : freebet s'il le permet, ou cash (pari de priorité 1 joué en cash) ; ailleurs, une
+      // couverture peut passer en freebet sur un site en priorité 2.
+      const s = assign.sites[k];
+      const i = info(k, s);
+      if (!i) return IMPOSSIBLE;
+      bk = i.effOdds;
+      if (!i.isLay && (ctx.p1.length === 0 || ctx.p1.includes(s))) ak = i.effOdds - 1;
+      else if (!i.isLay) for (const p of ctx.p2) {
+        const j = info(k, p);
+        if (j && !j.isLay && j.effOdds - 1 > ak) ak = j.effOdds - 1;
+      }
+    } else {
+      for (const s of allSites) {
+        const i = info(k, s);
+        if (!i) continue;
+        if (i.effOdds > bk) bk = i.effOdds;
+        if (!i.isLay && fbCapable(s) && i.effOdds - 1 > ak) ak = i.effOdds - 1;
+      }
+    }
+    a.push(ak);
+    b.push(bk);
+    // Mise min. / profit min. : cotes fb des sites en priorité 1 (tous les sites sans priorité 1)
+    if (ak > 0) {
+      const p1Sites = ctx.p1.length ? ctx.p1 : allSites;
+      let lo = Infinity;
+      for (const s of p1Sites) {
+        const i = info(k, s);
+        if (!i || i.isLay || i.effOdds <= 1) continue;
+        if (i.effOdds - 1 > maxA1) maxA1 = i.effOdds - 1;
+        if (i.effOdds - 1 < lo) lo = i.effOdds - 1;
+      }
+      if (lo < Infinity) sumInvA1 += 1 / lo;
+    }
+  }
+  const r = bestFbRate(a, b);
+  if (r === -Infinity) return IMPOSSIBLE;
+  let fMax = ctx.totalFB;
+  if (ctx.p1.length < 2) {
+    if (opts.amountMode === 'mise_min_par_pari') fMax = Math.max(fMax, opts.amount * maxA1 * sumInvA1);
+    else if (opts.amountMode === 'profit_net_min' || opts.amountMode === 'profit_brut') fMax = Math.max(fMax, opts.amount * sumInvA1);
+  }
+  fMax += ctx.p2Total;
+  const bound = r >= 0 ? r * fMax : r * ctx.totalFB;
+  return { any: bound, guaranteed: bound };
 }
 
 // Somme des 1/(meilleure cote) des côtés d'un covering set : plus petite = plus prometteur.
