@@ -536,8 +536,19 @@ interface ScoredAsymLight {
   anchorIdx: number; anchorCs: LegRef[][]; subset: number[]; otherCs: LegRef[][][]; score: number;
 }
 
-function scoreAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts): ScoredAsymLight[] {
+// `limit` (v7.33.0) : seuls les `limit` meilleurs sont gardés, déjà triés (note décroissante, ordre
+// de découverte à égalité, comme un tri stable de la liste complète). Avant, tous les découpages
+// étaient gardés puis triés : ~9 millions pour un combiné de 3 matchs de rugby.
+function scoreAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts, limit = Infinity): ScoredAsymLight[] {
   const out: ScoredAsymLight[] = [];
+  const keep = (anchorIdx: number, anchorCs: LegRef[][], subset: number[], otherCs: LegRef[][][], score: number) => {
+    if (out.length >= limit && !(score > out[out.length - 1].score)) return;
+    // Position après tous ceux de note ≥ (stable)
+    let lo = 0, hi = out.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (out[mid].score >= score) lo = mid + 1; else hi = mid; }
+    out.splice(lo, 0, { anchorIdx, anchorCs, subset, otherCs, score });
+    if (out.length > limit) out.pop();
+  };
   const csPerEvent = eventKeys.map(ek => getComboCoverSets(data, ek, opts));
   if (csPerEvent.some(s => !s.length)) return out;
   const sites = Object.keys(opts.sites).length > 0 ? Object.keys(opts.sites) : collectSites(data);
@@ -549,12 +560,25 @@ function scoreAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts):
     const others: { cs: LegRef[][][]; crossed: LegRef[][] }[] = [];
     forEachCoverSetCombo(otherCoverSetLists, cs => others.push({ cs, crossed: generateCoveringBets(cs) }));
 
+    // Notes des combinés d'une issue de l'ancre, calculées une fois par issue (v7.33.0) : une même
+    // issue revient dans de nombreux ensembles de couverture de l'ancre.
+    const combinedBySide = new Map<string, (GroupScore | null)[][]>();
+    const combinedOf = (side: LegRef[]) => {
+      const key = side.map(l => l.betType + '\u0001' + l.marketName + '\u0001' + l.outcomeName).join('\u0002');
+      let v = combinedBySide.get(key);
+      if (!v) {
+        v = others.map(oc => oc.crossed.map(cross => groupScore(ctx, data, [...side, ...cross], opts)));
+        combinedBySide.set(key, v);
+      }
+      return v;
+    };
+
     for (const anchorCs of csPerEvent[anchorIdx]) {
       const k = anchorCs.length;
       if (k < 2) continue;
       const single = anchorCs.map(side => groupScore(ctx, data, side, opts));
       // combined[i][j] : notes des paris de l'issue i combinée avec les croisements de others[j].
-      const combined = anchorCs.map(side => others.map(oc => oc.crossed.map(cross => groupScore(ctx, data, [...side, ...cross], opts))));
+      const combined = anchorCs.map(combinedOf);
       const sideIdxs = anchorCs.map((_, i) => i);
       for (let K = 1; K <= k - 1; K++) {
         forEachCombo(sideIdxs, K, subset => {
@@ -574,7 +598,7 @@ function scoreAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts):
             }
             if (!ok) continue;
             const score = finishScore(inv, maxO, minO, opts);
-            if (score !== null) out.push({ anchorIdx, anchorCs, subset, otherCs: others[j].cs, score });
+            if (score !== null) keep(anchorIdx, anchorCs, subset, others[j].cs, score);
           }
         });
       }
@@ -2211,6 +2235,21 @@ function makeTopResults(cap: number) {
 // meilleure et que le pari est sur un site à mission ; seuls les paris placés sur le site d'une
 // mission peuvent la remplir.
 interface ProfitBound { any: number; guaranteed: number }
+
+// Pari sûrement principal (groupSatisfiesOblig de makeSimultResult) : il remplit les critères
+// d'une mission obligatoire de son site. Une mission avec cote min. par sélection sur un combiné
+// n'est pas vérifiée ici : le pari n'est alors pas compté (borne plus large, toujours juste).
+function surelyPrincipal(legs: LegRef[], info: LegGroupInfo, missions: Mission[]): boolean {
+  for (const m of missions) {
+    if (m.importance !== 'obligatoire') continue;
+    if ((m.nbCombinesMin || 1) > legs.length) continue;
+    if (m.parisPerso && !legs.every(lg => isPersoMarket(lg.marketName))) continue;
+    if (m.coteMin > 0 && info.displayOdds < m.coteMin) continue;
+    if (m.coteMinParSelection > 0 && legs.length > 1) continue;
+    return true;
+  }
+  return false;
+}
 // Fourni par computeSimult à trySimult : `skip` compare une borne aux planchers, `hasFloor` dit
 // s'il y en a (sinon seule la faisabilité compte).
 interface SimultPruner { skip(b: ProfitBound): boolean; hasFloor(): boolean }
@@ -2301,6 +2340,41 @@ function simultProfitBound(data: any, betsLegsArray: LegRef[][], opts: EngineOpt
           }
         }
         if (bg < guaranteed) guaranteed = bg;
+      }
+    }
+  }
+  // Répartition connue, Miser (v7.33.0) : les contraintes de montant (mise min. par pari, profit
+  // net / brut min.) portent sur **chaque** pari principal de leur site (scaleFor), pas seulement
+  // sur celui qui remplit la mission : retour_k ≥ L_k pour chacun. Ex. un outsider à 35,8 principal
+  // sur Betclic avec 5 € minimum : retour ≥ 179 € sur cette issue. Pas en Gagner / Perdre : un
+  // principal peut y être rétrogradé en couverture (bestDemoted), sans montant minimum.
+  if (assign && !feasibilityOnly && opts.cashObjective !== 'gagner' && opts.cashObjective !== 'perdre') {
+    const cons = amountConstraints(opts).filter(c => c.mode !== 'mise_totale');
+    if (cons.length) {
+      const Lp: number[] = new Array(n).fill(0);
+      let anyL = false;
+      for (let k = 0; k < n; k++) {
+        const s = assign.sites[k];
+        if (!assign.obligSites.includes(s)) continue;
+        const info = assign.info(k, s);
+        if (!info || info.isLay || !surelyPrincipal(betsLegsArray[k], info, opts.sites[s]?.missions ?? [])) continue;
+        for (const c of cons) {
+          if (c.site && c.site !== s) continue;
+          const ret = c.mode === 'mise_min_par_pari' ? c.amount * info.effOdds
+            : c.mode === 'profit_net_min' ? c.amount * info.effOdds / (info.effOdds - 1)
+            : c.amount; // profit_brut : retour de l'issue
+          if (ret > Lp[k]) { Lp[k] = ret; anyL = true; }
+        }
+      }
+      if (anyL) {
+        const amountEps = 1 - 1e-9; // arrondis (AMOUNT_EPS)
+        let bp = -Infinity;
+        for (const mm of [0, ...Lp]) {
+          let v = mm;
+          for (let k = 0; k < n; k++) v -= Math.max(mm, Lp[k] * amountEps) / B[k];
+          if (v > bp) bp = v;
+        }
+        if (bp < any) any = bp;
       }
     }
   }
@@ -2548,9 +2622,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
       // Asym-light (only for multi-match): score every split cheaply, build and compute the top-M
       if (opts.allowAsymLight && n > 1) {
         const MAX_ASYMLIGHT = 20;
-        const scored = scoreAsymLightSplits(data, combo, opts);
-        scored.sort((a, b) => b.score - a.score);
-        for (const sc of scored.slice(0, MAX_ASYMLIGHT)) {
+        for (const sc of scoreAsymLightSplits(data, combo, opts, MAX_ASYMLIGHT)) {
           const s = asymLightSplitOf(sc);
           const legs = buildAsymLightLegs(s);
           if (hopeless(legs)) continue;
