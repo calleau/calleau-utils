@@ -771,6 +771,8 @@ Le filtre "Autres sites" (v7.27.0) est décrit avec sa colonne.
 ## Architecture technique
 ### Moteur de calcul
 Le moteur est exécuté dans un pool de Web Workers (un par cœur CPU, jusqu'à 8) pour paralléliser les calculs. Chaque worker reçoit un shard `{ index, count }` et ne traite que les combinaisons d'events où `counter % count === index`. Les résultats de chaque worker sont agrégés et triés par profit sur le thread principal.
+
+En simultané, seuls les 200 meilleurs résultats de chaque combinaison de matchs sont gardés, séparément pour « Mission garantie » et « Mission ou remboursé » (v7.30.0). Sans cette limite, deux matchs riches en marchés (rugby : totaux de points sur de nombreuses lignes) donnaient à eux seuls des centaines de milliers de variantes très perdantes, et le calcul saturait la mémoire.
 La barre de progression couvre tout le calcul (simultané puis séquentiel) : chaque worker annonce dès le départ le nombre de combinaisons de sa part, et l'interface additionne les workers.
 
 ### Missions et filtres

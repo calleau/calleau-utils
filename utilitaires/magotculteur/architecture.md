@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.29.0 (basket : Vainqueur & Total points et son MyCombi Betclic ; v7.28.0 : paris perso, règles de couverture, mission « Mise totale » et « Paris perso »). La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.30.0 (simultané : 200 meilleurs résultats par combinaison de matchs et par catégorie de mission ; v7.29.0 : basket : Vainqueur & Total points et son MyCombi Betclic ; v7.28.0 : paris perso, règles de couverture, mission « Mise totale » et « Paris perso »). La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -334,15 +334,17 @@ Pour un Back adverse : `k = odds / (odds - 1)`
 
 **Boost** (Cash) : le combiné est le pari boosté s'il est seul et placé sur le site du boost ; les couvertures sont dimensionnées sur la cote boostée.
 
-### 4.6 Dédoublonnage : toutes les variantes sont gardées
+### 4.6 Dédoublonnage : les variantes sont gardées (200 au plus par combinaison en simultané)
 
-Choix assumé (v7.11.0, F17) : le moteur renvoie **toutes les variantes** d'une même combinaison de matchs (autres issues, méthodes, placements, sites), une ligne chacune. Seuls les doublons exacts sont fusionnés :
+Choix assumé (v7.11.0, F17) : le moteur renvoie **les variantes** d'une même combinaison de matchs (autres issues, méthodes, placements, sites), une ligne chacune. Seuls les doublons exacts sont fusionnés :
 
 - **Simultané** (`computeSimult`, `bestPerCombo`) : clé = combinaison de matchs + paris (marché et issue de chaque pari) + méthode (`sym`, `asym`, `asym-light` avec son match ancre) + placement (uni / multi) + sites des paris. Pour une même clé, le meilleur profit est gardé (les répartitions de sites essayées par `trySimult` peuvent donner deux fois la même).
 - **Plusieurs sites en priorité 1** (freebet) : un seul résultat par ensemble de couverture (programme linéaire, `makeMultiP1Result`).
 - **Séquentiel** (`computeSeq`) : un résultat par combiné (chaîne de sélections), par site du combiné et par placement (uni / multi), sans fusion.
 
-Volume : plusieurs dizaines de milliers de résultats sont courants (environ 176 000 pour 94 matchs, combinés de 1 à 3, toutes méthodes). L'interface les trie et les affiche par pages de 50 (« Afficher plus »), avec un filtre par colonne (dont la méthode) ; l'API ne renvoie que les `limit` meilleurs. Cotorico filtre ensuite ces variantes (ex. un seul pari sur le bookmaker) : ne garder qu'un résultat par combinaison de matchs lui en ferait perdre.
+**Plafond par combinaison de matchs** (simultané, v7.30.0, `MAX_RESULTS_PER_COMBO` = 200, `makeTopResults`) : pour chaque combinaison de matchs et chaque catégorie (Mission garantie / ou remboursé, ou aucune), seuls les 200 meilleurs profits sont gardés. Le meilleur par clé est tenu dans une `Map` taillée aux 200 meilleurs quand elle atteint 400 ; le profit du 200e devient un plancher, et un résultat sous le plancher de toutes les catégories ouvertes est rejeté sans calculer sa catégorie (`isMissionGuaranteed`). Une catégorie décochée n'est plus gardée du tout (elle était écartée à la fin par `filterMissionCoverage`). Sans ce plafond, deux matchs de TOP 14 avec ~100 covering sets chacun (totaux de points sur de nombreuses lignes, écarts, 1X2) donnaient 10 000 croisements × répartitions de sites = 280 000 résultats pour une seule paire (médiane −18 €, pire −2 575 €) : les 15 paires saturaient la mémoire (4 Go en Node) et plusieurs centaines de milliers de lignes remontaient à l'interface. Avec le plafond : 3 641 résultats, mêmes meilleurs résultats. Le temps de calcul, lui, ne change pas (≈ 5 s par paire en un thread, surtout `makeSimultResult` / `splitSurplus` / `solveLP` sur chaque croisement). Le séquentiel n'est pas plafonné (un résultat par chaîne, déjà limité par `TOP_SEQ`).
+
+Volume : plusieurs milliers de résultats sont courants (avant v7.30.0, environ 176 000 pour 94 matchs, combinés de 1 à 3, toutes méthodes). L'interface les trie et les affiche par pages de 50 (« Afficher plus »), avec un filtre par colonne (dont la méthode) ; l'API ne renvoie que les `limit` meilleurs. Cotorico filtre ensuite ces variantes (ex. un seul pari sur le bookmaker) : ne garder qu'un résultat par combinaison de matchs lui en ferait perdre. Le plafond de 200 est au moins le plus grand `limit` de Cotorico (`RESULTS_LIMIT` = 200 en boost) : le top global d'une catégorie ne contient jamais plus de 200 résultats d'une même combinaison, il est donc identique.
 
 ### 4.7 Pas de cache des résultats
 

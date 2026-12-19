@@ -2124,22 +2124,68 @@ function countSimultCombos(data: any, opts: EngineOpts, topEvents: string[]): nu
   return opts.allowedNLegs.reduce((s, n) => s + C(n === 1 ? nEvents : topEvents.length, n), 0);
 }
 
+// Résultats gardés par combinaison de matchs et par catégorie (Mission garantie / ou remboursé),
+// les meilleurs profits (v7.30.0). Sans plafond, deux matchs de rugby à ~100 covering sets chacun
+// donnaient 10 000 croisements × répartitions de sites = 280 000 résultats par paire (médiane
+// −18 €), 15 paires saturaient la mémoire. Au moins RESULTS_LIMIT de Cotorico (200) : le top
+// global d'une catégorie ne compte jamais plus de MAX_RESULTS_PER_COMBO résultats d'une même
+// combinaison, il est donc inchangé.
+export const MAX_RESULTS_PER_COMBO = 200;
+
+// Meilleur résultat par clé, limité aux `cap` meilleures clés. Taillé quand il double : un
+// résultat sous le plancher (profit du cap-ième au dernier taillage) ne peut plus y entrer.
+function makeTopResults(cap: number) {
+  const best = new Map<string, CoveringSetResult>();
+  let floor = -Infinity;
+  const sorted = () => [...best.entries()].sort((a, b) => b[1].profit - a[1].profit);
+  return {
+    offer(key: string, r: CoveringSetResult) {
+      if (r.profit <= floor) return;
+      const prev = best.get(key);
+      if (prev && prev.profit >= r.profit) return;
+      best.set(key, r);
+      if (best.size >= 2 * cap) {
+        const kept = sorted().slice(0, cap);
+        best.clear();
+        for (const [k, v] of kept) best.set(k, v);
+        floor = kept[cap - 1][1].profit;
+      }
+    },
+    values(): CoveringSetResult[] { return sorted().slice(0, cap).map(([, v]) => v); },
+    floor: () => floor,
+  };
+}
+
 function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progress: Progress, shard?: ComputeShard): CoveringSetResult[] {
   const allEventKeys = Object.keys(data);
 
-  const bestPerCombo = new Map<string, CoveringSetResult>();
+  const out: CoveringSetResult[] = [];
   let globalCounter = 0;
-  // Catégorie Mission garantie / ou remboursé dans la clé (v7.22.0) : le meilleur résultat de
+  // Par combinaison de matchs (vidé à chaque combinaison) : catégorie → meilleurs résultats.
+  let perCategory = new Map<string, ReturnType<typeof makeTopResults>>();
+  // Catégorie Mission garantie / ou remboursé séparée (v7.22.0, une liste chacune depuis v7.30.0) : le meilleur résultat de
   // chacune est gardé, sinon une variante « ou remboursé » moins perdante (cf. bestDemoted dans
   // trySimult) effacerait le résultat garanti de la même structure.
   // Un résultat « ou remboursé » au-delà des issues max. par site (v7.24.0) est écarté avant :
   // il ne doit pas prendre la place d'un autre de même clé.
+  // Catégories possibles : sans mission obligatoire Gagner / Perdre en Cash, isMissionGuaranteed
+  // rend toujours undefined (''). Une catégorie décochée est écartée par filterMissionCoverage :
+  // inutile de la garder ici.
+  const hasMissionCategories = opts.betType === 'cash' && Object.values(opts.sites).some(cfg =>
+    cfg.missions.some(m => m.importance === 'obligatoire' && (m.objectif === 'gagner' || m.objectif === 'perdre')));
+  const openCats = hasMissionCategories
+    ? [...(opts.allowMissionGuaranteed !== false ? ['G'] : []), ...(opts.allowMissionConditional !== false ? ['C'] : [])]
+    : [''];
   const offer = (key: string, r: CoveringSetResult) => {
+    // Sous le plancher de toutes les catégories ouvertes : rejeté sans calculer sa catégorie.
+    if (openCats.every(c => r.profit <= (perCategory.get(c)?.floor() ?? -Infinity))) return;
     const g = isMissionGuaranteed(data, r, opts);
     if (breaksIssueLimit(data, r, opts, g)) return;
-    const k = key + (g === undefined ? '' : g ? '|G' : '|C');
-    const prev = bestPerCombo.get(k);
-    if (!prev || r.profit > prev.profit) bestPerCombo.set(k, r);
+    const cat = g === undefined ? '' : g ? 'G' : 'C';
+    if (!openCats.includes(cat)) return;
+    let top = perCategory.get(cat);
+    if (!top) { top = makeTopResults(MAX_RESULTS_PER_COMBO); perCategory.set(cat, top); }
+    top.offer(key, r);
   };
 
   for (const n of opts.allowedNLegs) {
@@ -2212,10 +2258,14 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
           }
         }
       }
+
+      // Pas de push(...liste) : cf. compute().
+      for (const top of perCategory.values()) for (const r of top.values()) out.push(r);
+      perCategory = new Map();
     });
   }
 
-  return [...bestPerCombo.values()];
+  return out;
 }
 
 // ===== SEQUENTIAL COMPUTATION =====
