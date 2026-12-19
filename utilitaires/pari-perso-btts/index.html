@@ -55,10 +55,8 @@
 			<textarea id="pp-json" class="pp-json" spellcheck="false"
 				placeholder="Colle ici le JSON du Tableau de l'extension (bouton « Ouvrir avec… » → Pari perso BTTS), extrait sur l'onglet « Pari personnalisé » d'un match bet365 avec BTTS dans le ticket"></textarea>
 			<div id="pp-error" class="error-box" hidden></div>
-			<div class="pp-event-pick" id="pp-event-pick" hidden>
-				<label class="pp-label" for="pp-event">Match</label>
-				<select id="pp-event" class="pp-select"></select>
-			</div>
+			<!-- Matchs de l'export (v1.5.0) : cochés = récupérés ensemble, ligne cliquée = match affiché -->
+			<div class="pp-events" id="pp-events" hidden></div>
 		</section>
 
 		<section class="card pp-fetch">

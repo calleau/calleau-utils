@@ -38,12 +38,14 @@
 		// Enregistrement dans Cotorico (v1.3.0) : seulement si le compte y est ADMIN (GET /api/pari-perso = 200)
 		cotorico: { status: 'unknown' },
 		debug: false,
+		// Matchs cochés pour la récupération (v1.5.0) : choix explicites { key: bool } ; sinon coché si pas commencé
+		picks: {}, fetching: null,
 	};
 
 	function load() {
 		try {
 			const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-			for (const k of ['stake', 'min', 'com', 'env', 'json', 'eventKey', 'sites', 'fetched', 'onlyValid', 'simple', 'combo']) if (saved[k] !== undefined) state[k] = saved[k];
+			for (const k of ['stake', 'min', 'com', 'env', 'json', 'eventKey', 'sites', 'fetched', 'onlyValid', 'simple', 'combo', 'picks']) if (saved[k] !== undefined) state[k] = saved[k];
 		} catch { /* stockage indisponible : valeurs par défaut */ }
 		const env = new URLSearchParams(location.search).get('betx');
 		if (env && ENVS[env]) state.env = env;
@@ -52,8 +54,8 @@
 
 	function save() {
 		try {
-			const { stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo } = state;
-			localStorage.setItem(STORAGE_KEY, JSON.stringify({ stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo }));
+			const { stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo, picks } = state;
+			localStorage.setItem(STORAGE_KEY, JSON.stringify({ stake, min, com, env, json, eventKey, sites, fetched, onlyValid, simple, combo, picks }));
 		} catch { /* quota, navigation privée */ }
 	}
 
@@ -268,10 +270,10 @@
 	 */
 	async function sendToCotorico(key, entry, result) {
 		if (state.cotorico.status !== 'ok') return null;
-		const { top } = analysis(entry);
+		const { top } = analysis(entry, key);
 		const payload = {
 			key,
-			event: { ...entry, markets: mergedMarkets(entry) },
+			event: { ...entry, markets: mergedMarkets(entry, key) },
 			settings: { stake: num(state.stake), minOdds: num(state.min), commission: num(state.com) },
 			fetch: {
 				env: state.env, competition: result.competition?.canonical ?? null, match: result.match?.key ?? null,
@@ -342,10 +344,13 @@
 	}
 
 	function renderFetchButton() {
-		const ready = state.conn.status === 'ok' && currentEvent() && state.sites.length && (state.simple || state.combo) && !state.busy;
+		const picked = pickedKeys();
+		const ready = state.conn.status === 'ok' && picked.length && state.sites.length && (state.simple || state.combo) && !state.busy;
 		$('pp-fetch').disabled = !ready;
+		$('pp-fetch').textContent = picked.length > 1 ? `Récupérer (${picked.length} matchs)` : 'Récupérer';
 		$('pp-fetch').title = state.conn.status !== 'ok' ? 'Connecte-toi à Betxtractor-3000 pour récupérer les cotes'
-			: !currentEvent() ? 'Charge d\'abord un export bet365' : !state.sites.length ? 'Choisis au moins un site'
+			: !currentEvent() ? 'Charge d\'abord un export bet365' : !picked.length ? 'Coche au moins un match'
+			: !state.sites.length ? 'Choisis au moins un site'
 			: !(state.simple || state.combo) ? 'Coche « Marchés simples », « Combo » ou les deux' : '';
 	}
 
@@ -355,6 +360,18 @@
 		const events = state.data?.events || {};
 		return events[state.eventKey] || null;
 	}
+
+	/** Match commencé (coup d'envoi passé) : plus proposé par les sites, décoché par défaut. */
+	const isStarted = entry => { const t = new Date(entry?.dateTime).getTime(); return Number.isFinite(t) && t <= Date.now(); };
+
+	/** Matchs de l'export, par coup d'envoi. */
+	function eventKeys() {
+		const events = state.data?.events || {};
+		return Object.keys(events).sort((a, b) => (new Date(events[a].dateTime) - new Date(events[b].dateTime)) || a.localeCompare(b));
+	}
+
+	const isPicked = key => state.picks[key] ?? !isStarted(state.data?.events?.[key]);
+	const pickedKeys = () => eventKeys().filter(isPicked);
 
 	/** Combos à demander : issues bet365 des paris perso que Betclic / Unibet savent calculer. */
 	const COMBO_MARKETS = ['1X2 & BTTS', 'BTTS & 1X2 MT1', 'BTTS & DC', 'BTTS & Total buts'];
@@ -366,16 +383,63 @@
 		return out;
 	}
 
-	async function fetchOthers() {
-		const entry = currentEvent();
-		if (!entry || state.busy || state.conn.status !== 'ok') return;
+	/**
+	 * Récupère les matchs cochés, l'un après l'autre (v1.5.0 : un seul appel à la fois, pour ne pas multiplier les
+	 * requêtes de Betxtractor-3000 vers les sites). Chaque match réussi est envoyé à Cotorico.
+	 */
+	async function fetchSelected() {
+		const keys = pickedKeys();
+		if (!keys.length || state.busy || state.conn.status !== 'ok') return;
 		state.busy = true;
 		renderFetchButton();
 		const started = Date.now();
 		const info = $('pp-fetch-info');
-		const tick = () => { info.textContent = `Récupération en cours… ${Math.round((Date.now() - started) / 1000)} s`; };
+		const events = state.data.events;
+		let step = 0;
+		const tick = () => {
+			const where = keys.length > 1 ? ` (${step + 1}/${keys.length} : ${events[keys[step]]?.nom_event || keys[step]})` : '';
+			info.textContent = `Récupération en cours${where}… ${Math.round((Date.now() - started) / 1000)} s`;
+		};
 		tick();
 		const timer = setInterval(tick, 1000);
+		if (keys.length > 1) log('Récupération groupée lancée', { keys });
+		const failed = [];
+		let found = 0, attempted = 0;
+		try {
+			for (; step < keys.length; step++) {
+				tick();
+				state.fetching = keys[step];
+				render();
+				attempted++;
+				const out = await fetchOne(keys[step]);
+				if (out.error) failed.push({ key: keys[step], error: out.error });
+				else if (out.found) found++;
+				// Session perdue : inutile d'essayer les suivants
+				if (out.error && /401|connexion/i.test(out.error)) { checkConn(); break; }
+			}
+		} finally {
+			clearInterval(timer);
+			state.fetching = null;
+			state.busy = false;
+			const s = Math.round((Date.now() - started) / 1000);
+			if (keys.length === 1) {
+				info.textContent = failed.length ? `Échec : ${failed[0].error}` : `Récupéré en ${s} s`;
+			} else {
+				const done = attempted - failed.length;
+				info.textContent = `${done}/${keys.length} match(s) récupéré(s) en ${s} s, ${found} trouvé(s) chez les autres sites`
+					+ (failed.length ? ` · échec : ${failed.map(f => `${events[f.key]?.nom_event || f.key} (${f.error})`).join(' ; ')}` : '');
+				log('Récupération groupée terminée', { ms: Date.now() - started, done, found, ...(failed.length ? { failed } : {}) });
+			}
+			renderFetchButton();
+			render();
+		}
+	}
+
+	/** Un match : POST /api/match, résultat gardé dans state.fetched[key]. → { found } ou { error } */
+	async function fetchOne(key) {
+		const entry = state.data?.events?.[key];
+		if (!entry) return { error: 'match absent des données' };
+		const started = Date.now();
 		const request = {
 			event: {
 				opponent1: entry.opponents?.['1'], opponent2: entry.opponents?.['2'],
@@ -386,7 +450,7 @@
 			combos: state.combo ? comboRequests(entry) : [],
 		};
 		exchanges.match = { at: new Date(started).toISOString(), env: state.env, request, response: null };
-		log('Récupération lancée', { env: state.env, key: state.eventKey, sites: state.sites, simple: state.simple, combos: request.combos.length });
+		log('Récupération lancée', { env: state.env, key, sites: state.sites, simple: state.simple, combos: request.combos.length });
 		try {
 			const r = await fetch(`${env().betx}/api/match`, {
 				method: 'POST',
@@ -398,12 +462,11 @@
 			exchanges.match.response = { http: r.status, ms: Date.now() - started, body };
 			if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
 			log('Récupération terminée', {
-				ms: Date.now() - started, match: body.match?.key ?? null, competition: body.competition?.canonical ?? null,
+				key, ms: Date.now() - started, match: body.match?.key ?? null, competition: body.competition?.canonical ?? null,
 				sites: (body.sites || []).map(x => `${x.site} ${x.ok ? `ok ${x.eventCount ?? 0}` : `échec : ${x.error || '?'}`}`),
 				combos: (body.combos || []).map(x => `${x.site} ${x.odds?.length || 0} cote(s), ${x.errors?.length || 0} refus${x.error ? ` (${x.error})` : ''}`),
 				...(body.candidates?.length ? { candidates: body.candidates } : {}),
 			});
-			const key = state.eventKey;
 			state.fetched[key] = { at: new Date().toISOString(), env: state.env, result: body };
 			// Enregistrement automatique (compte ADMIN de Cotorico seulement)
 			if (state.cotorico.status === 'ok') {
@@ -414,17 +477,11 @@
 					renderFetchResult();
 				});
 			}
-			info.textContent = `Récupéré en ${Math.round((Date.now() - started) / 1000)} s`;
 			save();
+			return { found: !!body.match };
 		} catch (error) {
-			info.textContent = `Échec : ${error.message}`;
-			log('Récupération en échec', { ms: Date.now() - started, error: error.message, http: exchanges.match?.response?.http ?? null });
-			if (/401|connexion/i.test(error.message)) checkConn();
-		} finally {
-			clearInterval(timer);
-			state.busy = false;
-			renderFetchButton();
-			render();
+			log('Récupération en échec', { key, ms: Date.now() - started, error: error.message, http: exchanges.match?.response?.http ?? null });
+			return { error: error.message };
 		}
 	}
 
@@ -432,9 +489,9 @@
 	 * Cotes du match : bet365 + autres sites récupérés (opposants inversés : 1 ↔ 2 du 1X2 & BTTS)
 	 * + combos (déjà rangés par le serveur dans le sens du match bet365), marqués `combo`.
 	 */
-	function mergedMarkets(entry) {
+	function mergedMarkets(entry, key = state.eventKey) {
 		const markets = JSON.parse(JSON.stringify(entry.markets || {}));
-		const result = state.fetched[state.eventKey]?.result;
+		const result = state.fetched[key]?.result;
 		for (const c of result?.combos || []) {
 			for (const o of c.odds || []) ((markets[o.market] ||= {})[o.issue] ||= {})[c.site] = { odds: o.odds, combo: true };
 		}
@@ -462,11 +519,48 @@
 			</label>`).join('');
 	}
 
-	function renderEventPick() {
+	/**
+	 * Matchs de l'export (v1.5.0) : case = à récupérer (décochée par défaut si le match a commencé), ligne cliquée =
+	 * match affiché, et pour chacun l'état de la récupération et la meilleure option, pour comparer les matchs.
+	 */
+	function renderEvents() {
 		const events = state.data?.events || {};
-		const keys = Object.keys(events);
-		$('pp-event-pick').hidden = keys.length < 2;
-		$('pp-event').innerHTML = keys.map(k => `<option value="${esc(k)}" ${k === state.eventKey ? 'selected' : ''}>${esc(events[k].nom_event || k)} · ${esc(dateLabel(events[k].dateTime))}</option>`).join('');
+		const keys = eventKeys();
+		const box = $('pp-events');
+		box.hidden = !keys.length;
+		if (!keys.length) { box.innerHTML = ''; return; }
+		const all = keys.every(isPicked);
+		const rows = keys.map(k => {
+			const e = events[k];
+			const started = isStarted(e);
+			const saved = state.fetched[k];
+			const fetchCell = state.fetching === k ? '<span class="pp-sub">en cours…</span>'
+				: !saved ? '–'
+				: `<span class="pp-main ${saved.result?.match ? 'pp-pos' : 'pp-neg'}">${saved.result?.match ? '✓ trouvé' : '✗ introuvable'}</span><span class="pp-sub">${esc(dateLabel(saved.at))}</span>`;
+			const { top } = analysis(e, k);
+			const bestCell = top ? `<span class="pp-main">${esc(top.label)}</span><span class="pp-sub">cote éq. ${fmt(top.S, 3)}${top.mixed ? ' · avec combo' : ''}</span>` : '<span class="pp-sub">aucune partition jouable</span>';
+			const profit = top?.best ? `<span class="${top.best.profit >= 0 ? 'pp-pos' : 'pp-neg'}">${signed(top.best.profit)}</span>` : '–';
+			return `
+				<tr data-key="${esc(k)}" class="${k === state.eventKey ? 'is-current' : ''} ${started ? 'is-started' : ''}">
+					<td><input type="checkbox" class="check" data-pick="${esc(k)}" ${isPicked(k) ? 'checked' : ''} ${state.busy ? 'disabled' : ''} aria-label="Récupérer ${esc(e.nom_event || k)}" /></td>
+					<td><span class="pp-main">${esc(e.nom_event || k)}</span><span class="pp-sub">${esc(e.competition || '')}</span></td>
+					<td>${esc(dateLabel(e.dateTime))}${started ? '<span class="pp-sub pp-neg">commencé</span>' : ''}</td>
+					<td>${fetchCell}</td>
+					<td>${bestCell}</td>
+					<td class="pp-num">${profit}</td>
+				</tr>`;
+		}).join('');
+		box.innerHTML = `
+			<span class="pp-label">Matchs · coche ceux à récupérer, clique une ligne pour l'afficher</span>
+			<div class="pp-table-wrap">
+				<table class="pp-table pp-events-table">
+					<thead><tr>
+						<th><input type="checkbox" class="check" id="pp-pick-all" ${all ? 'checked' : ''} ${state.busy ? 'disabled' : ''} title="Tout cocher / décocher" aria-label="Tout cocher" /></th>
+						<th>Match</th><th>Coup d'envoi</th><th>Récupération</th><th>Meilleure option</th><th>Résultat</th>
+					</tr></thead>
+					<tbody>${rows}</tbody>
+				</table>
+			</div>`;
 	}
 
 	const dateLabel = iso => {
@@ -492,9 +586,11 @@
 		const comboChips = (r.combos || []).map(c => `<span class="pp-chip ${c.odds?.length ? 'is-ok' : 'is-ko'}" title="${esc(c.error || (c.errors || []).map(e => `${e.market} ${e.issue} : ${e.error}`).join('\n'))}">${esc(c.site)} combo ${c.odds?.length ? `✓ ${c.odds.length} cote(s)${c.errors?.length ? `, ${c.errors.length} refus` : ''}` : '✗'}</span>`).join('');
 		const errors = [...(r.sites || []), ...(r.combos || []).map(c => ({ ...c, site: `${c.site} combo` }))].filter(s => s.error)
 			.map(s => `<div class="pp-sub">${esc(s.site)} : ${esc(s.error)}</div>`).join('');
+		const entry = currentEvent();
 		const found = r.match
 			? `Match trouvé : <b>${esc(r.match.key)}</b> (${esc(r.competition?.canonical || '')})`
-			: `<span class="pp-neg">Match introuvable chez les autres sites</span>${r.candidates?.length ? ` — matchs vus dans la fenêtre : ${esc(r.candidates.join(' ; '))}` : ''}`;
+			: `<span class="pp-neg"><b>${esc(entry?.nom_event || state.eventKey)}</b> : match introuvable chez les autres sites</span>${r.candidates?.length ? ` — matchs vus dans la fenêtre : ${esc(r.candidates.join(' ; '))}` : ''}`
+				+ (isStarted(entry) && new Date(saved.at) >= new Date(entry.dateTime) ? ` <span class="pp-sub">Le match avait déjà commencé (${esc(dateLabel(entry.dateTime))}) : les sites ne le proposent plus. Export bet365 à jour ?</span>` : '');
 		const cot = saved.cotorico;
 		const cotorico = !cot ? '' : cot.pending ? '<div class="pp-sub">Cotorico : enregistrement…</div>'
 			: cot.url ? `<div class="pp-sub">Cotorico : enregistré, calcul du Magotculteur en cours → <a href="${esc(cot.url)}" target="_blank" rel="noopener">voir le scan</a></div>`
@@ -508,9 +604,9 @@
 	}
 
 	/** Partitions évaluées et meilleure option jouable, pour un match (rendu et envoi à Cotorico). */
-	function analysis(entry) {
+	function analysis(entry, key = state.eventKey) {
 		const T = num(state.stake), minOdds = num(state.min), c = num(state.com) / 100;
-		const markets = mergedMarkets(entry);
+		const markets = mergedMarkets(entry, key);
 		const covers = coverOptions(markets);
 		const all = buildPartitions(entry, markets).map(p => evaluate(p, covers, T, minOdds, Number.isFinite(c) ? c : 0));
 		all.sort((a, b) => (b.valid - a.valid) || (b.score - a.score));
@@ -533,7 +629,7 @@
 
 	function render() {
 		const entry = currentEvent();
-		renderEventPick();
+		renderEvents();
 		renderFetchResult();
 		renderFetchButton();
 		const best = $('pp-best'), parts = $('pp-partitions'), others = $('pp-others');
@@ -670,6 +766,7 @@
 			settings: {
 				stake: state.stake, min: state.min, com: state.com, env: state.env, sites: state.sites,
 				simple: state.simple, combo: state.combo, onlyValid: state.onlyValid, eventKey: state.eventKey,
+				picked: pickedKeys(),
 			},
 			connections: { betxtractor3000: state.conn, cotorico: state.cotorico },
 			data: { json: state.json, events: state.data?.events || {}, error: state.data?.error || null },
@@ -705,8 +802,10 @@
 		const err = $('pp-error');
 		err.hidden = !state.data.error;
 		err.textContent = state.data.error || '';
-		const keys = Object.keys(state.data.events);
-		if (!keys.includes(state.eventKey)) state.eventKey = keys[0] || null;
+		const keys = eventKeys();
+		if (!keys.includes(state.eventKey)) state.eventKey = keys.find(k => !isStarted(state.data.events[k])) || keys[0] || null;
+		// Choix de cases des matchs qui ne sont plus dans les données : oubliés
+		state.picks = Object.fromEntries(Object.entries(state.picks || {}).filter(([k]) => keys.includes(k)));
 		save();
 		render();
 	}
@@ -730,7 +829,26 @@
 			log('Tout vider');
 			onJson('Tout vider');
 		});
-		$('pp-event').addEventListener('change', e => { state.eventKey = e.target.value; log('Match choisi', { key: state.eventKey }); save(); render(); });
+		// Matchs : case = à récupérer, clic sur la ligne = match affiché
+		$('pp-events').addEventListener('change', e => {
+			if (e.target.id === 'pp-pick-all') {
+				for (const k of eventKeys()) state.picks[k] = e.target.checked;
+			} else if (e.target.dataset.pick) {
+				state.picks[e.target.dataset.pick] = e.target.checked;
+			} else return;
+			log('Matchs cochés', { keys: pickedKeys() });
+			save();
+			renderEvents();
+			renderFetchButton();
+		});
+		$('pp-events').addEventListener('click', e => {
+			const row = e.target.closest('tr[data-key]');
+			if (!row || e.target.closest('input') || row.dataset.key === state.eventKey) return;
+			state.eventKey = row.dataset.key;
+			log('Match choisi', { key: state.eventKey });
+			save();
+			render();
+		});
 		$('pp-env').value = state.env;
 		$('pp-env').addEventListener('change', e => { state.env = e.target.value; log('Instance', { env: state.env }); save(); checkConn(); checkCotorico(); });
 		$('pp-sites').addEventListener('change', e => {
@@ -741,7 +859,7 @@
 			save();
 			renderFetchButton();
 		});
-		$('pp-fetch').addEventListener('click', fetchOthers);
+		$('pp-fetch').addEventListener('click', fetchSelected);
 		for (const [id, key] of [['pp-mode-simple', 'simple'], ['pp-mode-combo', 'combo']]) {
 			$(id).checked = !!state[key];
 			$(id).addEventListener('change', e => { state[key] = e.target.checked; log('Mode', { simple: state.simple, combo: state.combo }); save(); renderFetchButton(); });

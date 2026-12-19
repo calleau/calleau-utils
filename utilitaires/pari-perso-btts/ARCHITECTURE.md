@@ -11,14 +11,24 @@ Version actuelle : voir [`versions.js`](versions.js) (`CURRENT_VERSION`).
 1. Sur bet365, ouvrir l'onglet **« Pari personnalisé »** du match, mettre les deux « Plus de 0,5 » dans le ticket, déplier les marchés utiles (« Afficher plus »), puis extraire avec l'extension Betxtractor (≥ 7.4.50 : marchés « BTTS & … » au format du Tableau).
 2. Dans le Tableau de l'extension : **« Ouvrir avec… » → Pari perso BTTS**. L'export passe par le presse-papier (`?autopaste=1`, comme le Magotculteur) ; sinon le coller.
 3. **Se connecter** à Betxtractor-3000 (lien « Se connecter » : connexion du hub calleau.org, retour sur la page). Sans connexion, le bouton « Récupérer » reste inactif.
-4. Cocher les sites et ce qu'il faut récupérer — **« Marchés simples »**, **« Combo »**, ou les deux (cases indépendantes, v1.2.0) — puis **« Récupérer »** : Betxtractor-3000 retrouve le match chez chacun et renvoie, en marchés simples, BTTS, total de buts, et pour PIWIx les Over/Under et « Match Odds and Both teams to Score » (back et lay) ; en combo, les paris sur mesure « BTTS Oui + 2ᵉ sélection » de Betclic (MyCombi) et Unibet (MyBet).
-5. La meilleure partition est mise en avant : paris bet365 à placer (mises au centime, total = mise bet365) et couverture.
+4. Dans le tableau **Matchs** (v1.5.0), cocher les matchs à récupérer (tous par défaut, sauf ceux déjà commencés) ; cliquer une ligne affiche ce match.
+5. Cocher les sites et ce qu'il faut récupérer — **« Marchés simples »**, **« Combo »**, ou les deux (cases indépendantes, v1.2.0) — puis **« Récupérer »** : Betxtractor-3000 retrouve le match chez chacun et renvoie, en marchés simples, BTTS, total de buts, et pour PIWIx les Over/Under et « Match Odds and Both teams to Score » (back et lay) ; en combo, les paris sur mesure « BTTS Oui + 2ᵉ sélection » de Betclic (MyCombi) et Unibet (MyBet).
+6. La meilleure partition est mise en avant : paris bet365 à placer (mises au centime, total = mise bet365) et couverture.
 
 Paramètres, JSON, sites cochés et cotes récupérées sont gardés dans le navigateur (`localStorage`, clé `pari-perso-btts:v1`) : la connexion (aller-retour sur auth.calleau.org) ne perd rien.
 
 ## Données lues
 
 Export du Tableau de l'extension (`{ "<match>_<date>": { nom_event, dateTime, competition, sport, opponents, markets } }`), ou fichier de Betxtractor-3000 (`{ format: "betx3000-export", tableau }`). Seuls les matchs ayant des cotes **Bet365** dans un marché `BTTS & …` ou `1X2 & BTTS` sont proposés.
+
+## Plusieurs matchs (v1.5.0)
+
+Tableau **Matchs** (`renderEvents`, à la place de la liste déroulante), trié par coup d'envoi : case à cocher (à récupérer), match et compétition, coup d'envoi (« commencé » si passé), état de la récupération (✓ trouvé / ✗ introuvable, heure), meilleure option (partition, cote équivalente) et son résultat. On compare donc les matchs d'un coup d'œil ; la ligne cliquée est le match affiché en dessous.
+
+- Cases : choix gardés par match (`picks`, dans `pari-perso-btts:v1`) ; sans choix, un match est coché s'il n'a pas commencé (`isStarted`) ; case d'en-tête = tout cocher / décocher. Choix des matchs absents des nouvelles données oubliés.
+- **« Récupérer (n matchs) »** (`fetchSelected`) : `POST /api/match` pour chaque match coché, **l'un après l'autre** (pas en parallèle, pour ne pas multiplier les requêtes de Betxtractor-3000 vers les sites), avec la progression « 2/3 : <match> » ; chaque match récupéré est envoyé à Cotorico comme avant. Session perdue (401) : arrêt. Bilan : « n/m match(s) récupéré(s), k trouvé(s) », échecs nommés.
+- Match introuvable alors qu'il avait déjà commencé à la récupération : le message le dit (les sites ne proposent plus un match commencé ; export bet365 périmé ?).
+- Au chargement de nouvelles données, le match affiché est le premier non commencé.
 
 ## Partitions de BTTS Oui (`buildPartitions`)
 
@@ -101,7 +111,8 @@ Bouton **« debug »** du pied de page (icône bug, comme le Magotculteur) : aff
 | Données chargées | source (collage automatique, bouton Coller, saisie, Tout vider, données gardées), taille, matchs lus, erreur ; saisie : une entrée après 0,8 s sans frappe |
 | Bouton Coller refusé · Tout vider · Match choisi · Instance · Sites · Mode · Réglage · Filtre partitions jouables | la valeur choisie |
 | Connexion Betxtractor-3000 · Accès Cotorico | instance, état, statut HTTP, compte ou raison |
-| Récupération lancée / terminée / en échec | sites, modes, nombre de combos ; durée, match trouvé, compétition, état par site, combos (cotes, refus), matchs vus si introuvable ; erreur |
+| Récupération lancée / terminée / en échec | match, sites, modes, nombre de combos ; durée, match trouvé, compétition, état par site, combos (cotes, refus), matchs vus si introuvable ; erreur |
+| Matchs cochés · Récupération groupée lancée / terminée (v1.5.0) | matchs cochés ; bilan (récupérés, trouvés, échecs) |
 | Envoi Cotorico | match, scan créé ou erreur, statut HTTP |
 | Meilleure option | quand elle change : partition, cote équivalente, paris (site, issue, cote, mise), couverture, résultat |
 | Mode debug · Téléchargement du debug · Historique vidé | — |

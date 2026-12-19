@@ -73,7 +73,17 @@
 	box-shadow: 0 0 0 3px rgba(92, 137, 157, 0.15);
 }
 
-.pp-event-pick { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+/* Matchs de l'export (v1.5.0) : cochés = récupérés, ligne cliquée = affichée */
+.pp-events { margin-top: 0.75rem; }
+.pp-events .pp-label { display: block; margin-bottom: 0.35rem; }
+.pp-events-table tbody tr { cursor: pointer; }
+.pp-events-table td:first-child,
+.pp-events-table th:first-child { width: 1.5rem; padding-right: 0; }
+.pp-events-table td:nth-child(2),
+.pp-events-table th:nth-child(2) { text-align: left; }
+.pp-events-table tr.is-current td { background: color-mix(in srgb, var(--color-accent-600) 12%, transparent); }
+.pp-events-table tr.is-current td:nth-child(2) .pp-main::before { content: '▸ '; color: var(--color-accent-600); }
+.pp-events-table tr.is-started td:nth-child(2) { opacity: 0.6; }
 
 .pp-select {
 	height: 36px;
