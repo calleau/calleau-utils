@@ -1865,10 +1865,42 @@ function trySimult(
   eventKeys: string[],
   symmetry: 'sym' | 'asym' | 'asym-light',
   opts: EngineOpts,
-  boostedIdx: number | null = null
+  boostedIdx: number | null = null,
+  // Répartition perdue d'avance (v7.31.0) : sa borne de profit (simultProfitBound) sous les
+  // planchers de computeSimult, ou impossible. Ni son calcul ni ses variantes (rétrogradées,
+  // complément).
+  pruner?: SimultPruner,
 ): CoveringSetResult[] {
   const results: CoveringSetResult[] = [];
   const obligSites = getObligatorySites(opts);
+  let boundCtx: Omit<BoundAssignment, 'sites'> | null = null;
+  const hopelessAssign = (sitePerGroup: string[]): boolean => {
+    if (!pruner) return false;
+    if (!boundCtx) {
+      const infos = new Map<string, (LegGroupInfo | null | undefined)[]>();
+      const info = (k: number, site: string) => {
+        let arr = infos.get(site);
+        if (!arr) { arr = new Array(betsLegsArray.length); infos.set(site, arr); }
+        if (arr[k] === undefined) arr[k] = legGroupInfo(data, betsLegsArray[k], site);
+        return arr[k]!;
+      };
+      const compl: number[] = [];
+      const complementOdds = (k: number) => {
+        if (compl[k] === undefined) {
+          let best = 0;
+          for (const s of Object.keys(opts.sites)) {
+            if (obligSites.includes(s)) continue;
+            const i = info(k, s);
+            if (i && !i.isLay && i.effOdds > best) best = i.effOdds;
+          }
+          compl[k] = best;
+        }
+        return compl[k];
+      };
+      boundCtx = { complementOdds, obligSites, info };
+    }
+    return pruner.skip(simultProfitBound(data, betsLegsArray, opts, { ...boundCtx, sites: sitePerGroup }, !pruner.hasFloor()));
+  };
   const fbSites = getFreebetEligibleSites(opts);
   const allSites = Object.keys(opts.sites);
   // Freebet : sites à mission obligatoire sans priorité 1 (vide en Cash).
@@ -1977,6 +2009,7 @@ function trySimult(
 
     for (const site of uniSites) {
       const sitePerGroup = betsLegsArray.map(() => site);
+      if (hopelessAssign(sitePerGroup)) continue;
       const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx);
       if (r) results.push(r);
       const rd = bestDemoted(sitePerGroup, false);
@@ -2022,7 +2055,7 @@ function trySimult(
         for (const os of obligSites) {
           if (!sitePerGroup.includes(os)) { obligOk = false; break; }
         }
-        if (obligOk) {
+        if (obligOk && !hopelessAssign(sitePerGroup)) {
           const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, sitePerGroup, opts, boostedIdx, null, true);
           if (r) results.push(r);
           const rd = bestDemoted(sitePerGroup, true);
@@ -2081,7 +2114,7 @@ function trySimult(
           if (new Set(assignment).size < 2) continue;
           if (obligSites.some(os => !assignment.includes(os))) continue;
           const withReq = withRequired(assignment);
-          if (!withReq) continue;
+          if (!withReq || hopelessAssign(withReq)) continue;
           const r = makeSimultResult(data, betsLegsArray, eventKeys, symmetry, withReq, opts, boostedIdx, null, true);
           if (r) results.push(r);
           const rd = bestDemoted(withReq, true);
@@ -2102,16 +2135,17 @@ function trySimultWithBoost(
   betsLegsArray: LegRef[][],
   eventKeys: string[],
   symmetry: 'sym' | 'asym' | 'asym-light',
-  opts: EngineOpts
+  opts: EngineOpts,
+  pruner?: SimultPruner,
 ): CoveringSetResult[] {
   const boostActive = (opts.boostPct ?? 0) > 0 && !!opts.boostSite;
-  if (!boostActive) return trySimult(data, betsLegsArray, eventKeys, symmetry, opts, null);
+  if (!boostActive) return trySimult(data, betsLegsArray, eventKeys, symmetry, opts, null, pruner);
 
   const results: CoveringSetResult[] = [];
   for (let i = 0; i < betsLegsArray.length; i++) {
     // Groupe éligible : au moins une cote dispo sur boostSite (sinon makeSimultResult rejette).
     if (legGroupOdds(data, betsLegsArray[i], opts.boostSite!) == null) continue;
-    results.push(...trySimult(data, betsLegsArray, eventKeys, symmetry, opts, i));
+    results.push(...trySimult(data, betsLegsArray, eventKeys, symmetry, opts, i, pruner));
   }
   return results;
 }
@@ -2132,8 +2166,8 @@ function countSimultCombos(data: any, opts: EngineOpts, topEvents: string[]): nu
 // combinaison, il est donc inchangé.
 export const MAX_RESULTS_PER_COMBO = 200;
 
-// Meilleur résultat par clé, limité aux `cap` meilleures clés. Taillé quand il double : un
-// résultat sous le plancher (profit du cap-ième au dernier taillage) ne peut plus y entrer.
+// Meilleur résultat par clé, limité aux `cap` meilleures clés. Taillé à cap + 25 % : un résultat
+// sous le plancher (profit du cap-ième au dernier taillage) ne peut plus y entrer.
 function makeTopResults(cap: number) {
   const best = new Map<string, CoveringSetResult>();
   let floor = -Infinity;
@@ -2144,7 +2178,7 @@ function makeTopResults(cap: number) {
       const prev = best.get(key);
       if (prev && prev.profit >= r.profit) return;
       best.set(key, r);
-      if (best.size >= 2 * cap) {
+      if (best.size >= cap + Math.ceil(cap / 4)) {
         const kept = sorted().slice(0, cap);
         best.clear();
         for (const [k, v] of kept) best.set(k, v);
@@ -2156,8 +2190,138 @@ function makeTopResults(cap: number) {
   };
 }
 
+// Borne haute du profit de tout résultat simultané d'un ensemble de paris (v7.31.0), toutes
+// répartitions de sites, compléments et variantes « ou remboursé » comprises, pour écarter un
+// croisement sans le calculer. Cash sans boost seulement (sinon +∞, pas de borne).
+// Le profit d'un résultat Cash est le résultat net de son issue la moins bonne (Miser : le même
+// partout ; Gagner / Perdre : les issues fixes à 0 €, les autres en perte). Avec B_k la meilleure
+// cote effective du pari k tous sites confondus et inv = Σ 1/B_k > 1 (pas d'arbitrage), une
+// mission obligatoire « mise min. » remplie par le pari j (mise ≥ montant, cote ≥ cote min.) fixe
+// son retour à au moins L = montant × cote de j sur le site : profit ≤ L × (1 − inv), ou
+// −L / B_j si les autres paris dépassent seuls 100 % (a < 0). Le pari j n'étant pas connu, le
+// meilleur des paris possibles ; toutes les missions devant être remplies, la plus basse des
+// bornes. Une mission qu'aucun pari ne peut remplir : −∞ (aucun résultat possible, alors que le
+// calcul complet ne s'en apercevait qu'après les mises de chaque répartition).
+// Mission garantie (`guaranteed`) : chaque issue doit gagner avec un pari qui remplit chaque
+// mission « Gagner » (isMissionGuaranteed), donc retour_k ≥ L_k pour tous les paris k ; profit ≤
+// max sur m de m − Σ max(m, L_k) / B_k (m = retour de la moins bonne issue, maximum atteint en
+// m = 0 ou en un L_k). Un pari sans site de mission possible : −∞ (catégorie impossible).
+// Pour une répartition donnée (`assign`, dans trySimult) : B_k = cote du pari k sur son site, ou
+// celle de son complément possible (meilleur site sans mission, `complementOdds`) si elle est
+// meilleure et que le pari est sur un site à mission ; seuls les paris placés sur le site d'une
+// mission peuvent la remplir.
+interface ProfitBound { any: number; guaranteed: number }
+// Fourni par computeSimult à trySimult : `skip` compare une borne aux planchers, `hasFloor` dit
+// s'il y en a (sinon seule la faisabilité compte).
+interface SimultPruner { skip(b: ProfitBound): boolean; hasFloor(): boolean }
+const NO_BOUND: ProfitBound = { any: Infinity, guaranteed: Infinity };
+const IMPOSSIBLE: ProfitBound = { any: -Infinity, guaranteed: -Infinity };
+interface BoundAssignment {
+  sites: string[]; obligSites: string[];
+  complementOdds: (k: number) => number; // meilleure cote d'un site sans mission (en cache)
+  info: (k: number, site: string) => LegGroupInfo | null; // legGroupInfo en cache
+}
+
+// `feasibilityOnly` : sans plancher à comparer, seulement −∞ (répartition impossible) ou +∞.
+function simultProfitBound(data: any, betsLegsArray: LegRef[][], opts: EngineOpts, assign?: BoundAssignment, feasibilityOnly = false): ProfitBound {
+  if (opts.betType !== 'cash' || ((opts.boostPct ?? 0) > 0 && opts.boostSite)) return NO_BOUND;
+  const n = betsLegsArray.length;
+  const sites = Object.keys(opts.sites);
+  const B: number[] = [];
+  let inv = 0;
+  for (let k = 0; k < n; k++) {
+    const legs = betsLegsArray[k];
+    if (feasibilityOnly) {
+      if (assign && !assign.info(k, assign.sites[k])) return IMPOSSIBLE;
+      continue;
+    }
+    let best = 0;
+    if (assign) {
+      const info = assign.info(k, assign.sites[k]);
+      if (!info) return IMPOSSIBLE;
+      best = info.effOdds;
+      if (!info.isLay && assign.obligSites.includes(assign.sites[k])) best = Math.max(best, assign.complementOdds(k));
+    } else {
+      for (const s of sites) {
+        const o = legGroupOdds(data, legs, s);
+        if (o && o > best) best = o;
+      }
+    }
+    if (!best) return IMPOSSIBLE; // pari qu'aucun site ne prend
+    B.push(best);
+    inv += 1 / best;
+  }
+  if (inv <= 1 && !feasibilityOnly) return NO_BOUND;
+  let any = Infinity, guaranteed = Infinity;
+  // Mission « Gagner » garantie avec un autre site à mission obligatoire : impossible. Chaque issue
+  // devrait être jouée sur le site de la mission, or l'autre site doit aussi recevoir un pari et
+  // chaque pari n'a qu'un site obligatoire (les compléments vont sur des sites sans mission).
+  const missionSites = Object.entries(opts.sites).filter(([, cfg]) => cfg.missions.some(m => m.importance === 'obligatoire'));
+  if (missionSites.length >= 2 && missionSites.some(([, cfg]) => cfg.missions.some(m => m.importance === 'obligatoire' && m.objectif === 'gagner'))) {
+    guaranteed = -Infinity;
+  }
+  for (const [site, cfg] of Object.entries(opts.sites)) {
+    for (const m of cfg.missions) {
+      if (m.importance !== 'obligatoire') continue;
+      // Critères de betMeetsMission hors mise (la cote min. par sélection est ignorée : borne
+      // plus large, toujours juste). L[j] = retour minimum du pari j s'il remplit la mission,
+      // −1 s'il ne le peut pas.
+      const L: number[] = new Array(n).fill(-1);
+      for (let j = 0; j < n; j++) {
+        const legs = betsLegsArray[j];
+        if (assign && assign.sites[j] !== site) continue;
+        if (legs.length < (m.nbCombinesMin || 1)) continue;
+        if (m.parisPerso && !legs.every(l => isPersoMarket(l.marketName))) continue;
+        const info = assign ? assign.info(j, site) : legGroupInfo(data, legs, site);
+        if (!info || info.isLay) continue;
+        if (m.coteMin > 0 && info.displayOdds < m.coteMin) continue;
+        L[j] = m.montantMode === 'mise_min' ? Math.max(0, m.montant - AMOUNT_EPS) * info.effOdds : 0;
+      }
+      if (feasibilityOnly) {
+        if (!L.some(l => l >= 0)) return IMPOSSIBLE;
+        continue;
+      }
+      let bm = -Infinity;
+      for (let j = 0; j < n; j++) {
+        if (L[j] < 0) continue;
+        const a = 1 - (inv - 1 / B[j]);
+        const g = a >= 0 ? L[j] * (1 - inv) : -L[j] / B[j];
+        if (g > bm) bm = g;
+      }
+      if (bm < any) any = bm;
+      if (m.objectif === 'gagner') {
+        let bg = -Infinity;
+        if (L.every(l => l >= 0)) {
+          for (const mm of [0, ...L]) {
+            let v = mm;
+            for (let k = 0; k < n; k++) v -= Math.max(mm, L[k]) / B[k];
+            if (v > bg) bg = v;
+          }
+        }
+        if (bg < guaranteed) guaranteed = bg;
+      }
+    }
+  }
+  return { any, guaranteed: Math.min(any, guaranteed) };
+}
+
+// Somme des 1/(meilleure cote) des côtés d'un covering set : plus petite = plus prometteur.
+function coverSetInv(data: any, cs: LegRef[][], sites: string[]): number {
+  let inv = 0;
+  for (const legs of cs) {
+    let best = 0;
+    for (const s of sites) {
+      const o = legGroupOdds(data, legs, s);
+      if (o && o > best) best = o;
+    }
+    inv += best ? 1 / best : Infinity;
+  }
+  return inv;
+}
+
 function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progress: Progress, shard?: ComputeShard): CoveringSetResult[] {
   const allEventKeys = Object.keys(data);
+  const allSites = Object.keys(opts.sites);
 
   const out: CoveringSetResult[] = [];
   let globalCounter = 0;
@@ -2187,6 +2351,25 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
     if (!top) { top = makeTopResults(MAX_RESULTS_PER_COMBO); perCategory.set(cat, top); }
     top.offer(key, r);
   };
+  // Croisement inutile à calculer (v7.31.0) : sa borne de profit (simultProfitBound) n'atteint le
+  // plancher d'aucune catégorie ouverte, ou il ne peut donner aucun résultat (−∞).
+  // Mission garantie : sa propre borne (plus basse, souvent −∞). Aussi passé à trySimult pour
+  // chaque répartition de sites.
+  const belowFloors = (b: ProfitBound) => openCats.every(c => {
+    const bound = c === 'G' ? b.guaranteed : b.any;
+    return bound === -Infinity || bound + 1e-9 <= (perCategory.get(c)?.floor() ?? -Infinity);
+  });
+  const hasFloor = () => openCats.some(c => (perCategory.get(c)?.floor() ?? -Infinity) > -Infinity);
+  // Sans plancher, rien à comparer : la faisabilité est vérifiée par répartition (trySimult).
+  const hopeless = (betsLegsArray: LegRef[][]) => hasFloor() && belowFloors(simultProfitBound(data, betsLegsArray, opts));
+  const pruner: SimultPruner = { skip: belowFloors, hasFloor };
+  // Covering sets d'un match du plus prometteur au moins prometteur : les bons croisements
+  // passent d'abord et relèvent vite le plancher (même ensemble de résultats, autre ordre).
+  const invCache = new Map<LegRef[][], number>();
+  const byPromise = (sets: LegRef[][][]) => {
+    for (const cs of sets) if (!invCache.has(cs)) invCache.set(cs, coverSetInv(data, cs, allSites));
+    return sets.slice().sort((a, b) => invCache.get(a)! - invCache.get(b)!);
+  };
 
   for (const n of opts.allowedNLegs) {
     const nStr = n === 1 ? 'Simples' : `Combinés de ${n}`;
@@ -2206,9 +2389,10 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
       if (coverSetsPerEvent.some(s => !s.length)) return;
 
       // Symétrique (rien à construire s'il est décoché, D4).
-      if (opts.allowSym) forEachCoverSetCombo(coverSetsPerEvent, chosen => {
+      if (opts.allowSym) forEachCoverSetCombo(coverSetsPerEvent.map(byPromise), chosen => {
         const betsLegsArray = generateCoveringBets(chosen);
-        const symResults = trySimultWithBoost(data, betsLegsArray, combo, 'sym', opts);
+        if (hopeless(betsLegsArray)) return;
+        const symResults = trySimultWithBoost(data, betsLegsArray, combo, 'sym', opts, pruner);
         if (!symResults.length) return;
         // Clé de la structure (marchés + issues), indépendamment du site : seulement s'il y a des
         // résultats (la plupart des covering sets n'en donnent aucun, D4).
@@ -2227,11 +2411,12 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
       if (opts.allowAsym && n > 1) {
         const structs = getAsymStructures(data, combo, opts).sort((x, y) => y.score - x.score).slice(0, MAX_ASYM);
         for (const st of structs) {
+          if (hopeless(st.legs)) continue;
           const orderedKeys = [combo[st.anchorIdx], ...combo.filter((_, i) => i !== st.anchorIdx)];
           const asymCoverKey = st.legs
             .map(group => group.map(l => l.marketName + ':' + l.outcomeName).sort().join('+'))
             .sort().join('||');
-          for (const r of trySimultWithBoost(data, st.legs, orderedKeys, 'asym', opts)) {
+          for (const r of trySimultWithBoost(data, st.legs, orderedKeys, 'asym', opts, pruner)) {
             const sitesKey = r.bets.map(b => b.site).join('+');
             offer(comboKey + '|asym|' + asymCoverKey + '|' + r.placement + '|' + sitesKey, r);
           }
@@ -2246,12 +2431,13 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
         for (const sc of scored.slice(0, MAX_ASYMLIGHT)) {
           const s = asymLightSplitOf(sc);
           const legs = buildAsymLightLegs(s);
+          if (hopeless(legs)) continue;
           const anchorKey = combo[s.anchorIdx];
           const orderedKeys = [anchorKey, ...combo.filter((_, i) => i !== s.anchorIdx)];
           const alCoverKey = legs
             .map(group => group.map(l => l.marketName + ':' + l.outcomeName).sort().join('+'))
             .sort().join('||');
-          const alResults = trySimultWithBoost(data, legs, orderedKeys, 'asym-light', opts);
+          const alResults = trySimultWithBoost(data, legs, orderedKeys, 'asym-light', opts, pruner);
           for (const r of alResults) {
             const sitesKey = r.bets.map(b => b.site).join('+');
             offer(comboKey + '|asym-light|' + s.anchorIdx + '|' + alCoverKey + '|' + r.placement + '|' + sitesKey, r);
