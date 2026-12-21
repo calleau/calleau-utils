@@ -117,6 +117,31 @@
 	box-shadow: 0 0 0 3px rgba(92, 137, 157, 0.15);
 }
 
+/* ── Récupération du Lay ────────────────────────────── */
+
+.pg-conn { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.pg-conn [hidden] { display: none; }
+.pg-conn-status { font-size: 0.85rem; color: var(--color-muted); }
+.pg-conn-status.is-ok { color: var(--color-pos); font-weight: 600; }
+.pg-conn-status.is-ko { color: var(--color-neg); font-weight: 600; }
+
+.pg-select {
+	height: 36px;
+	padding: 0 0.6rem;
+	border: 1px solid var(--color-divider);
+	border-radius: 8px;
+	background: var(--color-surface);
+	color: var(--color-text);
+	font: inherit;
+	font-size: 0.85rem;
+}
+
+.pg-event-fetch { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.pg-event-status { font-size: 0.82rem; color: var(--color-muted); }
+.pg-event-btn { font-size: 0.85rem; padding: 0.3rem 0.7rem; }
+.pg-fetch .btn:disabled, .pg-event-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pg-warn-inline { font-weight: 600; color: var(--color-neg); }
+
 /* ── Meilleure option ───────────────────────────────── */
 
 .pg-best-card {
@@ -222,6 +247,9 @@
 	border-bottom: 1px solid var(--color-divider);
 	vertical-align: middle;
 }
+
+/* Huit colonnes : marges réduites pour que « Résultat » tienne sans défilement */
+.pg-event .pg-table thead th, .pg-row td { padding-left: 5px; padding-right: 5px; }
 
 .pg-row:hover td { background: var(--color-surface-2); }
 

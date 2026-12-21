@@ -75,7 +75,7 @@
 
 		<section class="card pg-import">
 			<div class="pg-import-head">
-				<span class="pg-label">Export PIWIx (JSON Betxtractor)</span>
+				<span class="pg-label">Export Betxtractor (onglet « Pari personnalisé » de bet365)</span>
 				<div class="pg-import-actions">
 					<button type="button" class="btn btn-primary" id="pg-load">Charger</button>
 					<button type="button" class="btn btn-ghost" id="pg-clear-odds">Effacer les cotes bet365</button>
@@ -83,8 +83,23 @@
 				</div>
 			</div>
 			<textarea id="pg-json" class="pg-json" spellcheck="false"
-				placeholder="Colle ici l'export JSON des marchés « Match Odds and Both teams to Score », « Match Odds and Over/Under 2.5 Goals » et « 3.5 Goals »"></textarea>
+				placeholder="Colle ici le JSON du Tableau de l'extension (« Ouvrir avec… » → Pari garanti), extrait sur l'onglet « Pari personnalisé » d'un match bet365 avec le résultat du match (ou BTTS) dans le ticket. Un export PIWIx des marchés combinés marche aussi."></textarea>
 			<div id="pg-error" class="error-box" hidden></div>
+		</section>
+
+		<section class="card pg-fetch">
+			<div class="pg-import-head">
+				<span class="pg-label">Lay PIWIx</span>
+				<div class="pg-conn">
+					<select id="pg-env" class="pg-select" title="Instance de Betxtractor-3000">
+						<option value="prod">Betxtractor-3000</option>
+						<option value="uat">Betxtractor-3000 (UAT)</option>
+					</select>
+					<span id="pg-conn-status" class="pg-conn-status">…</span>
+					<a id="pg-login" class="btn btn-ghost" hidden>Se connecter</a>
+					<button type="button" class="btn btn-primary" id="pg-fetch" disabled>Récupérer le Lay</button>
+				</div>
+			</div>
 		</section>
 
 		<section id="pg-best" class="pg-best" hidden></section>

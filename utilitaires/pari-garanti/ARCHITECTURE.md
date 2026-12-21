@@ -6,19 +6,36 @@ Version actuelle : voir [`versions.js`](versions.js) (`CURRENT_VERSION`).
 
 ## Utilisation
 
-1. Sur PIWIx, extraire avec Betxtractor les marchés « Match Odds and Both teams to Score », « Match Odds and Over/Under 2.5 Goals » et « … 3.5 Goals » du match (pages de détail), puis exporter le JSON.
-2. Coller le JSON : un tableau par match, 6 issues par marché (1 / X / 2 × Oui / Non ou plus / moins).
-3. Recopier, une par une, les cotes bet365 du pari personnalisé correspondant (pas d'API côté bet365). Entrée ou ↓ passe à la ligne suivante.
+1. Sur bet365, onglet **« Pari personnalisé »** du match, mettre le **résultat du match** dans le ticket (équipe 1), déplier « Les deux équipes marquent » et « Total de buts », puis extraire avec l'extension Betxtractor (≥ 7.4.55). Recommencer avec le nul, puis l'équipe 2 : les trois extractions se complètent et donnent les 18 cotes. Variante : BTTS dans le ticket donne `1 / X / 2 & Oui` en une extraction.
+2. Dans le Tableau de l'extension : **« Ouvrir avec… » → Pari garanti** (presse-papier et `?autopaste=1`), ou coller l'export. Les cotes bet365 sont remplies ; elles restent modifiables, et les manquantes se saisissent à la main (Entrée ou ↓ passe à la ligne suivante).
+3. **Se connecter** à Betxtractor-3000 si besoin, puis **« Récupérer le Lay »** : tous les matchs bet365 à venir, l'un après l'autre. « Actualiser le Lay » sur un match ne redemande que celui-là.
 4. La meilleure option est mise en avant (carte verte + ligne surlignée), les suivantes sont classées (#2, #3…).
 
-Les paramètres, le JSON et les cotes saisies sont gardés dans le navigateur (`localStorage`, clé `pari-garanti:v1`). Les cotes sont rangées par match et par issue : recoller un nouvel export du même match conserve les cotes bet365 déjà saisies.
+Sans Betxtractor-3000 : un export contenant les marchés combinés de PIWIx (seuls, ou avec bet365 dans le même Tableau) marche toujours.
+
+Les paramètres, le JSON, les cotes et les Lay récupérés sont gardés dans le navigateur (`localStorage`, clé `pari-garanti:v1`). Les cotes sont rangées par nom de match et par issue. Charger un export remplace les cotes bet365 qu'il contient et garde les autres saisies ; rouvrir la page ne remplace rien.
+
+## Récupération du Lay (v1.4.0)
+
+| Appel | Rôle |
+|---|---|
+| `GET /api/me` (cookies) | Connecté ? 401 = lien de connexion au hub, 403 = compte sans accès |
+| `POST /api/match` (cookies) | `{ event: { opponent1, opponent2, datetime, competition, sport, site }, sites: ["PIWIx"], markets: { PIWIx: PIWIX_MARKETS } }` → match au format du Tableau |
+
+- Instance : production ou UAT (`?betx=uat`). Betxtractor-3000 ≥ 0.55.0. En local, les cookies du hub ne sont pas envoyés : ne marche que sur utils.calleau.org.
+- Équipes dans l'autre ordre chez PIWIx (`swapped`) : résultats 1 et 2 échangés, pour BTTS et pour les totaux (`laysOf`).
+- Le Lay récupéré remplace celui de l'export (`itemsOf`). Son heure est affichée, en rouge au-delà de 10 minutes (`STALE_MS`). En cas d'échec, l'ancien Lay est gardé avec son heure et l'erreur est affichée à côté.
+- Match commencé, ou export sans équipes, compétition ou date : bouton inactif.
+- Pour un match bet365, les 18 issues sont affichées même sans cote (`GRID`) : avec le Lay, la « cote à viser » indique lesquelles vérifier.
 
 ## Formats lus
 
 | Format | Repère | Cote Lay |
 |---|---|---|
-| Export du tableau de bord Betxtractor (`{ "<match>_<date>": { nom_event, opponents, markets } }`) | `markets[marché][issue][site]` | `PIWIx.Lay.odds` (sinon le 1er site avec un Lay), disponible `Lay.amount`, Back `Back.odds` (meilleure proposition en Lay) |
+| Export du tableau de bord Betxtractor (`{ "<match>_<date>": { nom_event, opponents, markets } }`), ou fichier de Betxtractor-3000 (`{ format: "betx3000-export", tableau }`) | `markets[marché][issue][site]` | `PIWIx.Lay.odds` (sinon le 1er site avec un Lay), disponible `Lay.amount`, Back `Back.odds` (meilleure proposition en Lay) |
 | Extraction brute (`{ extraction: { events } }` de Betxtractor-3000, ou `{ site, events }` de l'extension) | `events[].odds[]` | `lay.value`, disponible `lay.amount`, Back `back.value` |
+
+Cote bet365 : `markets[marché][issue].Bet365.odds` (format du Tableau seulement).
 
 Marchés reconnus (même règles que `mappings/combo-normalizer.js` de l'extension) :
 
@@ -110,7 +127,7 @@ Option cochée, la colonne Résultat d'une ligne dont la cote proposée diffère
 | Fichier | Rôle |
 |---|---|
 | `index.html` | Page : paramètres, import, meilleure option, tableaux |
-| `pari-garanti.js` | Lecture des marchés, calcul, rendu, liens calc-couverture, sauvegarde locale |
+| `pari-garanti.js` | Lecture des marchés, récupération du Lay, calcul, rendu, liens calc-couverture, sauvegarde locale |
 | `pari-garanti.css` | Styles propres à l'outil (préfixe `pg-`) |
 | `versions.js` | Nom et version pour `versions-widget.js` |
 
@@ -120,3 +137,4 @@ Option cochée, la colonne Résultat d'une ligne dont la cote proposée diffère
 - **v1.1.0** (2026-11-25) : liens vers calc-couverture (deux calculateurs : Équilibré et Tout ou rien) sur chaque option calculée.
 - **v1.2.0** (2026-11-25) : option « Meilleure proposition en Lay » (cote juste sous le Lay actuel, sauf Back / Lay consécutifs).
 - **v1.3.0** (2026-11-25) : comparaison des scénarios (Équilibré / Tout ou rien, Lay actuel / proposé) : meilleure option de chacun, même option ou non, résultats des deux.
+- **v1.4.0** (2026-12-21) : départ de bet365 : cotes remplies depuis l'export de l'extension (« Ouvrir avec… »), Lay PIWIx récupéré par Betxtractor-3000, heure et actualisation par match.
