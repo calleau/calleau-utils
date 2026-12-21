@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 await build({
-  entryPoints: [root + 'src/engine.ts'],
+  entryPoints: [root + 'src/engine.ts', root + 'src/links.ts'],
   bundle: true,
   format: 'esm',
   platform: 'node',
-  outfile: root + 'tests/.build/engine.mjs',
+  outdir: root + 'tests/.build',
+  outExtension: { '.js': '.mjs' },
   logLevel: 'error',
 });

@@ -2,12 +2,16 @@
 // Partagé par l'interface (app.ts) et l'API (api/server.mjs) : aucune dépendance au DOM.
 import LZString from 'lz-string';
 import { eventDisplayName, getBackOddsGross } from './engine';
-import type { AmountMode, BetDetail, CashObjective, CoveringSetResult, LegRef } from './types';
+import type { AmountConstraint, AmountMode, BetDetail, CashObjective, CoveringSetResult, LegRef } from './types';
 
 export interface LinkContext {
   data: any;              // cotes, format Betxtractor (noms d'équipes, dates, cotes par site)
   sitesInfo: any | null;  // assets/sites-informations.json (commissions)
-  amountMode: AmountMode; // décide de l'issue fixée dans calc-couverture
+  // Montant(s) du calcul : décident de l'issue fixée dans calc-couverture. Ceux passés au moteur
+  // (en mode avancé, tirés des missions), pas les réglages du mode simple.
+  amountMode: AmountMode;
+  amount?: number;
+  amountConstraints?: AmountConstraint[];
   cashObjective?: CashObjective; // Gagner : issues de couverture non distribuées (remboursent la mise totale)
   baseUrl: string;        // racine des utilitaires : '../' depuis l'interface, 'https://utils.calleau.org/' sinon
 }
@@ -166,26 +170,49 @@ export function buildCouvSeqUrl(r: CoveringSetResult, ctx: LinkContext): string 
   return `${ctx.baseUrl}couv-seq/index.html?s=${encoded}`;
 }
 
-// Ce que calc-couverture doit garder fixe pour retrouver les mises du résultat :
-// la référence du calcul du moteur. En simultané, mise totale → le Total (mises
-// Back + engagements Lay, comme le Total de calc-couverture) ; mise min. par pari →
-// le pari mis au montant minimum (le pari boosté s'il y en a un, sinon la plus
-// petite mise principale). Autres cas : le premier principal.
-function calcCouvAnchor(r: CoveringSetResult, amountMode: AmountMode): { fixedIdx: number | null; fixedTotal: number | null } {
-  const firstPrincipal = Math.max(0, r.bets.findIndex(b => b.role === 'principal'));
-  if (r.timing !== 'simult') return { fixedIdx: firstPrincipal, fixedTotal: null };
-  if (amountMode === 'mise_totale') {
-    return { fixedIdx: null, fixedTotal: r.bets.reduce((s, b) => s + (b.liability ?? b.stake), 0) };
+// Ce que calc-couverture doit garder fixe : le pari dont le montant est imposé, celui
+// qui a fixé les mises du résultat.
+//  - Séquentiel, Freebet : le premier principal (le combiné, le freebet).
+//  - Cash simultané : le pari boosté s'il y en a un ; sinon, pour chaque contrainte de
+//    montant, le pari principal (de son site) qui l'atteint de plus près, et parmi eux
+//    celui de la contrainte la plus juste (c'est elle qui a fixé l'échelle, cf. scaleFor
+//    du moteur).
+//  - Mise totale : le Total seulement si tous les paris sont des principaux (le montant
+//    est alors le Total de calc-couverture) ; avec des couvertures, le premier principal.
+function calcCouvAnchor(r: CoveringSetResult, ctx: LinkContext): { fixedIdx: number | null; fixedTotal: number | null } {
+  const principals = r.bets.map((_, i) => i).filter(i => r.bets[i].role === 'principal');
+  const first = { fixedIdx: principals[0] ?? 0, fixedTotal: null };
+  if (r.timing !== 'simult' || r.bets.some(b => b.betType === 'fb')) return first;
+  const boosted = r.bets.findIndex(b => b.boosted);
+  if (boosted >= 0) return { fixedIdx: boosted, fixedTotal: null };
+
+  const pool = principals.length ? principals : r.bets.map((_, i) => i);
+  const engaged = (i: number) => r.bets[i].liability ?? r.bets[i].stake;
+  const given = (ctx.amountConstraints ?? []).filter(c => c.amount > 0);
+  const constraints: AmountConstraint[] = given.length ? given : [{ mode: ctx.amountMode, amount: ctx.amount ?? 0 }];
+
+  // `ratio` : montant atteint / montant demandé, 1 pour la contrainte qui a fixé les mises.
+  let best: { ratio: number; fixedIdx: number | null; fixedTotal: number | null } | null = null;
+  for (const c of constraints) {
+    const idxs = c.site ? pool.filter(i => r.bets[i].site === c.site) : pool;
+    if (!idxs.length) continue;
+    let value: number;
+    let fixedIdx: number | null = idxs[0];
+    let fixedTotal: number | null = null;
+    if (c.mode === 'mise_totale') {
+      value = idxs.reduce((s, i) => s + engaged(i), 0);
+      if (idxs.length > 1 && idxs.length === r.bets.length) { fixedIdx = null; fixedTotal = value; }
+    } else {
+      const measure = (i: number) => c.mode === 'mise_min_par_pari' ? engaged(i)
+        : c.mode === 'profit_brut' ? engaged(i) * r.bets[i].odds
+        : engaged(i) * (r.bets[i].odds - 1);
+      fixedIdx = idxs.reduce((m, i) => (measure(i) < measure(m) - 1e-9 ? i : m), idxs[0]);
+      value = measure(fixedIdx);
+    }
+    const ratio = c.amount > 0 ? value / c.amount : 1;
+    if (!best || ratio < best.ratio - 1e-9) best = { ratio, fixedIdx, fixedTotal };
   }
-  if (amountMode === 'mise_min_par_pari') {
-    const boosted = r.bets.findIndex(b => b.boosted);
-    if (boosted >= 0) return { fixedIdx: boosted, fixedTotal: null };
-    const principals = r.bets.map((_, i) => i).filter(i => r.bets[i].role === 'principal');
-    const pool = principals.length ? principals : r.bets.map((_, i) => i);
-    const minIdx = pool.reduce((best, i) => (r.bets[i].stake < r.bets[best].stake ? i : best), pool[0]);
-    return { fixedIdx: minIdx, fixedTotal: null };
-  }
-  return { fixedIdx: firstPrincipal, fixedTotal: null };
+  return best ? { fixedIdx: best.fixedIdx, fixedTotal: best.fixedTotal } : first;
 }
 
 // Boost d'un pari en % (gain net × (1 + boost %)), retrouvé à partir de la cote
@@ -235,7 +262,7 @@ const ADJUST_COL_LABEL = 'Combiné boosté : cote avant boost';
 // d'ajustement, avec le boost, et les colonnes des matchs restent vides sur sa ligne.
 export function buildCalcCouvUrl(r: CoveringSetResult, ctx: LinkContext): string {
   if (!r.bets.length) return '';
-  const { fixedIdx, fixedTotal } = calcCouvAnchor(r, ctx.amountMode);
+  const { fixedIdx, fixedTotal } = calcCouvAnchor(r, ctx);
   const eventCols = sortedEventKeys(ctx.data, r);
   const nEventCols = Math.max(1, eventCols.length);
   const colOf = (ek: string) => Math.max(0, eventCols.indexOf(ek));
