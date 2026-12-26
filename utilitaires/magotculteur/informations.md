@@ -726,7 +726,9 @@ Contient le nb d'events distincts qui sont utilisés dans ce covering set
 Pour chaque ligne d'events, affiche la date de l'event en question
 
 ### Event(s)
-Pour chaque event dans le covering set affiche une ligne avec le nom de l'event : « Équipe 1 vs Équipe 2 » pour un match, le nom du tournoi pour un tournoi (golf, v7.25.1 : « Open de Maurice », et non ses ~150 golfeurs mis bout à bout ; le golfeur parié est dans le détail du pari, « Vainqueur Casey Jarvis »). Dans la liste des résultats (v7.25.2), le tournoi est suivi du golfeur parié : « Open de Maurice — Casey Jarvis » ; la recherche trouve aussi le golfeur.
+Pour chaque event dans le covering set affiche une ligne avec le nom de l'event : « Équipe 1 vs Équipe 2 » pour un match, le nom du tournoi pour un tournoi (golf, v7.25.1 : « Open de Maurice », et non ses ~150 golfeurs mis bout à bout ; le golfeur parié est dans le détail du pari, « Vainqueur Casey Jarvis »). Dans la liste des résultats (v7.25.2), le tournoi est suivi du golfeur parié : « Open de Maurice — Casey Jarvis » ; la recherche trouve aussi le golfeur. Buteurs (v7.34.0, marchés Buteur, Premier Buteur, Dernier Buteur) : le match est suivi du joueur parié (« PSG vs OM — Ousmane Dembélé »), que la recherche trouve aussi.
+
+Buteurs, risque du remplaçant (v7.34.0) : le détail d'un résultat qui contient un pari sur un joueur rappelle de ne parier que s'il est titulaire. PIWIx annule le pari d'un joueur qui ne commence pas le match ; un bookmaker comme Unibet le garde dès que le joueur entre en jeu : la mise peut être perdue sans que le Lay la couvre. Le rappel disparaît quand les compositions sont sorties (`compositions: true` sur le match, ajouté par Betxtractor-3000 ≥ 0.62.0) : PIWIx ne cote alors plus que les titulaires. Aucune cote n'est écartée.
 
 ### Marché(s)
 Pour chaque ligne d'events, affiche les marchés qui sont utilisés

@@ -1,5 +1,5 @@
 import EngineWorker from './worker.ts?worker';
-import { collectSites, eventDisplayName, formatDate, getBackOdds, getLayInfo, resultEventLabel } from './engine';
+import { collectSites, eventDisplayName, formatDate, getBackOdds, getLayInfo, resultEventLabel, substituteRisk } from './engine';
 import bugOffUrl from '../../../assets/icons/bug-off.svg?url';
 import bugUrl from '../../../assets/icons/bug.svg?url';
 import * as Links from './links';
@@ -630,7 +630,7 @@ function resultDatesHtml(r: CoveringSetResult): string {
 }
 
 function resultEventsHtml(r: CoveringSetResult): string {
-  // Tournoi (golf) : nom du tournoi suivi du golfeur parié
+  // Tournoi (golf) : nom du tournoi suivi du golfeur parié ; buteurs : match suivi du joueur parié
   return sortedEventKeys(r).map(ek => `<span>${esc(resultEventLabel(ek, _data?.[ek], r.bets))}</span>`).join('');
 }
 
@@ -768,7 +768,12 @@ function buildDetailContent(r: CoveringSetResult): string {
   const header = links.length
     ? `<div class="ff-detail-actions">${links.join('')}</div>`
     : '';
-  return `${header}<div class="ff-betlist">${rows}</div>`;
+  // Buteurs (v7.34.0) : remplaçant entré en jeu = Lay annulé par PIWIx, pari du bookmaker maintenu
+  const atRisk = substituteRisk(_data, r.bets);
+  const warning = atRisk.length
+    ? `<p class="ff-detail-warning">⚠ ${esc(atRisk.join(', '))} : à parier seulement si titulaire. PIWIx annule le Lay d'un joueur qui ne commence pas le match, alors que le bookmaker garde le pari s'il entre en jeu : la mise peut être perdue sans couverture. Attendre les compositions (environ 1 h avant le match).</p>`
+    : '';
+  return `${header}${warning}<div class="ff-betlist">${rows}</div>`;
 }
 
 // ===== COLUMN FILTERS =====
@@ -1102,7 +1107,7 @@ function renderPage() {
     if (!passesColFilters(r)) return false;
     if (!q) return true;
     return r.eventKeys.some(ek => {
-      // Tournoi : le golfeur parié se cherche aussi
+      // Tournoi, buteurs : le golfeur ou le joueur parié se cherche aussi
       const ev = _data?.[ek];
       return ev && resultEventLabel(ek, ev, r.bets).toLowerCase().includes(q);
     });

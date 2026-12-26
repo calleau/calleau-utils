@@ -24,3 +24,22 @@ it('résultat : tournoi suivi du golfeur parié (Back et Lay du même golfeur : 
   assert.equal(eng.resultEventLabel('m', match, bets), 'PSG vs OM');
   assert.equal(eng.resultEventLabel('g', golf, []), 'Open de Maurice');
 });
+
+it('buteurs : match suivi du joueur parié, pas des issues des autres marchés', () => {
+  const match = { nom_event: 'PSG vs OM', type: 'event', opponents: { 1: 'PSG', 2: 'OM' } };
+  const bets = [
+    { legs: [{ eventKey: 'm', marketName: 'Buteur', outcomeName: 'Ousmane Dembélé' }] },
+    { legs: [{ eventKey: 'm', marketName: 'Buteur', outcomeName: 'Ousmane Dembélé' }, { eventKey: 'm', marketName: '1X2', outcomeName: '1' }] },
+  ];
+  assert.equal(eng.resultEventLabel('m', match, bets), 'PSG vs OM — Ousmane Dembélé');
+  assert.equal(eng.resultEventLabel('m', match, [{ legs: [{ eventKey: 'm', marketName: '1X2', outcomeName: '1' }] }]), 'PSG vs OM');
+});
+
+it('buteurs : risque du remplaçant rappelé tant que les compositions ne sont pas sorties', () => {
+  const leg = (outcomeName, marketName = 'Buteur') => [{ legs: [{ eventKey: 'm', marketName, outcomeName }] }];
+  assert.deepEqual(eng.substituteRisk({ m: { compositions: false } }, [...leg('A. Joueur'), ...leg('A. Joueur')]), ['A. Joueur']);
+  assert.deepEqual(eng.substituteRisk({ m: {} }, leg('A. Joueur', 'Premier Buteur')), ['A. Joueur'], 'compositions inconnues');
+  assert.deepEqual(eng.substituteRisk({ m: { compositions: true } }, leg('A. Joueur')), []);
+  assert.deepEqual(eng.substituteRisk({ m: {} }, leg('Aucun buteur', 'Premier Buteur')), []);
+  assert.deepEqual(eng.substituteRisk({ m: {} }, leg('1', '1X2')), []);
+});

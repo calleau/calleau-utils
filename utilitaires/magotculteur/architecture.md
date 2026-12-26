@@ -1,6 +1,6 @@
 # Architecture — Le Magotculteur
 
-Document technique, à jour en v7.33.1 (liens calc-couverture : ligne « Fixe » sur le pari dont le montant est imposé ; v7.33.0 : borne par répartition avec le montant de chaque pari principal, présélection de l'asym. léger allégée ; v7.32.0 : borne de profit étendue au Freebet ; v7.31.0 : simultané, croisements et répartitions de sites écartés par une borne de profit ; v7.30.0 : 200 meilleurs résultats par combinaison de matchs et par catégorie de mission ; v7.29.0 : basket : Vainqueur & Total points et son MyCombi Betclic ; v7.28.0 : paris perso, règles de couverture, mission « Mise totale » et « Paris perso »). La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
+Document technique, à jour en v7.34.0 (buteurs : joueur affiché, risque du remplaçant ; v7.33.1 : liens calc-couverture : ligne « Fixe » sur le pari dont le montant est imposé ; v7.33.0 : borne par répartition avec le montant de chaque pari principal, présélection de l'asym. léger allégée ; v7.32.0 : borne de profit étendue au Freebet ; v7.31.0 : simultané, croisements et répartitions de sites écartés par une borne de profit ; v7.30.0 : 200 meilleurs résultats par combinaison de matchs et par catégorie de mission ; v7.29.0 : basket : Vainqueur & Total points et son MyCombi Betclic ; v7.28.0 : paris perso, règles de couverture, mission « Mise totale » et « Paris perso »). La spécification fonctionnelle est dans `informations.md`, l'API dans `api/README.md`.
 
 ## Table des matières
 
@@ -222,6 +222,8 @@ Côté moteur (`getCoverSets`) :
 - ils sont calculés une fois par match et par calcul (v7.17.0) : cache par objet des cotes → objet des règles → match (`WeakMap`, libéré avec les données d'un calcul), ensembles gelés (`Object.freeze`) pour qu'aucun appelant ne les modifie.
 
 **Top 5 / Top 10 / Top 20 / Leader 1er tour** (golf, v7.26.0) : une règle par marché, même forme que le Vainqueur (Back `/^(.+)$/` contre Lay `$1`) : 2 issues « le golfeur est dans le Top » / « il n'y est pas », jamais une partition des golfeurs (5, 10 ou 20 gagnants). Deux couvertures d'un même tournoi ne sont jamais combinées (une couverture par événement dans un combiné).
+
+**Buteur / Premier Buteur** (v7.34.0) : couverts par la règle générique Back `/^(.+)$/` contre Lay `$1`, aucune règle propre ; les joueurs ne forment jamais une partition (plusieurs peuvent marquer). `SCORER_MARKETS` et `substituteRisk` (`engine.ts`) servent à l'affichage seulement : joueur ajouté par `resultEventLabel`, rappel dans `buildDetailContent` tant que `compositions` n'est pas `true` sur le match.
 
 **Vainqueur d'un tournoi** (golf, v7.25.0) : règle écrite à la main dans `rules.json` (regex) : côté A = Back de n'importe quelle issue du marché `Vainqueur` (`/^(.+)$/`), côté B = Lay de la même issue (`$1`). Un tournoi a ~150 issues : pas de partition en Back seul, la couverture passe par un exchange. Nom affiché (v7.25.1) : `eventDisplayName` rend `nom_event` pour un événement `type: 'competition'` (ses `opponents` sont les golfeurs) ; `issueLabelText` laisse l'issue telle quelle (pas de « 1 » / « 2 » traduits en participant). Liste des résultats (v7.25.2) : `resultEventLabel` ajoute au nom du tournoi le ou les participants pariés dans ce résultat (colonne Événement(s) et recherche).
 

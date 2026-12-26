@@ -126,13 +126,33 @@ export function eventDisplayName(eventKey: string, event: any): string {
 
 /**
  * Nom d'un événement dans un résultat. Tournoi (golf, v7.25.2) : suivi du ou des participants
- * pariés dans ce résultat (« Open de Maurice — Casey Jarvis ») ; match : eventDisplayName.
+ * pariés dans ce résultat (« Open de Maurice — Casey Jarvis ») ; match : eventDisplayName, suivi
+ * des joueurs pariés sur un marché de buteurs (v7.34.0 : « PSG vs OM — Ousmane Dembélé »).
  */
-export function resultEventLabel(eventKey: string, event: any, bets: { legs: { eventKey: string; outcomeName: string }[] }[]): string {
+export function resultEventLabel(eventKey: string, event: any, bets: LabelBet[]): string {
   const name = event ? eventDisplayName(eventKey, event) : eventKey;
-  if (event?.type !== 'competition') return name;
-  const picks = [...new Set(bets.flatMap(b => b.legs.filter(l => l.eventKey === eventKey).map(l => l.outcomeName)))];
+  const isPick = event?.type === 'competition' ? () => true : (l: LabelLeg) => SCORER_MARKETS.has(l.marketName ?? '');
+  const picks = [...new Set(bets.flatMap(b => b.legs.filter(l => l.eventKey === eventKey && isPick(l)).map(l => l.outcomeName)))];
   return picks.length ? `${name} — ${picks.join(', ')}` : name;
+}
+
+type LabelLeg = { eventKey: string; outcomeName: string; marketName?: string };
+type LabelBet = { legs: LabelLeg[] };
+
+/** Marchés dont chaque issue est un joueur (v7.34.0). */
+export const SCORER_MARKETS = new Set(['Buteur', 'Premier Buteur', 'Dernier Buteur']);
+
+/**
+ * Buteurs d'un résultat exposés au risque du remplaçant (v7.34.0) : PIWIx annule le pari d'un joueur qui
+ * ne commence pas le match, un bookmaker le garde s'il entre en jeu. Sans risque une fois les compositions
+ * sorties (`compositions: true`, noté par Betxtractor-3000) : PIWIx ne cote plus que les titulaires.
+ */
+export function substituteRisk(data: any, bets: LabelBet[]): string[] {
+  const names = bets.flatMap(b => b.legs)
+    .filter(l => SCORER_MARKETS.has(l.marketName ?? '') && !['Aucun buteur', 'Autre joueur'].includes(l.outcomeName)
+      && data?.[l.eventKey]?.compositions !== true)
+    .map(l => l.outcomeName);
+  return [...new Set(names)];
 }
 
 export function formatDate(dt: string | null | undefined): string {
