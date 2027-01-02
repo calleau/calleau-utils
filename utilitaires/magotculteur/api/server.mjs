@@ -20,8 +20,8 @@ const VERSION = typeof __MAGOTCULTEUR_VERSION__ !== 'undefined' ? __MAGOTCULTEUR
 
 if (!isMainThread) {
   // Worker : calcule une part (shard) des combinaisons.
-  const { data, opts, shard } = workerData;
-  parentPort.postMessage(compute(data, opts, undefined, shard));
+  const { data, opts, shard, limit } = workerData;
+  parentPort.postMessage(compute(data, opts, undefined, shard, limit));
 } else {
   startServer();
 }
@@ -47,9 +47,9 @@ function startServer() {
   let queue = Promise.resolve();
   const enqueue = job => { const run = queue.then(job, job); queue = run.catch(() => {}); return run; };
 
-  const runShards = (data, opts) => Promise.all(Array.from({ length: WORKERS }, (_, index) =>
+  const runShards = (data, opts, limit) => Promise.all(Array.from({ length: WORKERS }, (_, index) =>
     new Promise((ok, ko) => {
-      const w = new Worker(fileURLToPath(import.meta.url), { workerData: { data, opts, shard: { index, count: WORKERS } } });
+      const w = new Worker(fileURLToPath(import.meta.url), { workerData: { data, opts, shard: { index, count: WORKERS }, limit } });
       w.once('message', ok);
       w.once('error', ko);
       w.once('exit', code => { if (code !== 0) ko(new Error(`worker arrêté (code ${code})`)); });
@@ -68,12 +68,13 @@ function startServer() {
     const seqTiming = engineOpts.seqTiming ?? repoSeqTiming;
     const opts = { ...engineOpts, coverageRules, ...(seqTiming ? { seqTiming } : {}) };
 
+    const limit = Math.max(0, Number(body.limit ?? 50));
     const t0 = Date.now();
-    const results = (await enqueue(() => runShards(data, opts))).flat().sort((a, b) => b.profit - a.profit);
+    // Le moteur abandonne plus tôt ce qui ne peut pas entrer dans les `limit` meilleurs (v7.36.0).
+    const results = (await enqueue(() => runShards(data, opts, limit >= 1 ? Math.ceil(limit) : undefined))).flat().sort((a, b) => b.profit - a.profit);
     const durationMs = Date.now() - t0;
 
     const minProfit = body.minProfit ?? null;
-    const limit = Math.max(0, Number(body.limit ?? 50));
     const kept = results.filter(r => minProfit === null || r.profit >= minProfit).slice(0, limit);
     const ctx = { data, sitesInfo, amountMode: opts.amountMode, amount: opts.amount, amountConstraints: opts.amountConstraints, cashObjective: opts.cashObjective, baseUrl: body.linksBaseUrl || LINKS_BASE_URL };
     return {

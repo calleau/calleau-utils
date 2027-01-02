@@ -94,7 +94,19 @@ function kFromBk(odds: number) { return odds / (odds - 1); }
 // stakes, profits) reflètent le vrai retour reçu par l'utilisateur.
 function roundCombo(x: number): number { return Math.round(x * 100) / 100; }
 
-export function norm(s: string) { return s.toLowerCase().trim().replace(/[:.;,!?]+$/, ''); }
+// Noms déjà normalisés (v7.36.0) : les mêmes quelques centaines de marchés et d'issues reviennent
+// des milliers de fois dans la recherche des règles. Vidé au-delà de NORM_CACHE_MAX (page longtemps ouverte).
+const NORM_CACHE_MAX = 50_000;
+const normCache = new Map<string, string>();
+export function norm(s: string): string {
+  let v = normCache.get(s);
+  if (v === undefined) {
+    v = s.toLowerCase().trim().replace(/[:.;,!?]+$/, '');
+    if (normCache.size >= NORM_CACHE_MAX) normCache.clear();
+    normCache.set(s, v);
+  }
+  return v;
+}
 
 export function collectSites(data: any): string[] {
   const sites = new Set<string>();
@@ -155,12 +167,15 @@ export function substituteRisk(data: any, bets: LabelBet[]): string[] {
   return [...new Set(names)];
 }
 
+// Créés une fois (v7.36.0) : toLocaleDateString en recrée un à chaque appel, c'était 14 % du séquentiel.
+const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit' });
+const TIME_FORMAT = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
 export function formatDate(dt: string | null | undefined): string {
   if (!dt) return '';
   try {
     const d = new Date(dt);
-    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
-      + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return DATE_FORMAT.format(d) + ' ' + TIME_FORMAT.format(d);
   } catch { return ''; }
 }
 
@@ -168,9 +183,17 @@ export function formatDate(dt: string | null | undefined): string {
 
 function isRegexStr(s: string): boolean { return typeof s === 'string' && s.startsWith('/'); }
 
+// Regex des règles compilées une fois (v7.36.0). Utilisées seulement par String.match, qui repart
+// toujours du début : les partager est sans effet de bord.
+const regexCache = new Map<string, RegExp | null>();
 function parseRegexStr(s: string): RegExp | null {
-  const m = s.match(/^\/(.*)\/([gimsuy]*)$/);
-  return m ? new RegExp(m[1], m[2] || 'i') : null;
+  let re = regexCache.get(s);
+  if (re === undefined) {
+    const m = s.match(/^\/(.*)\/([gimsuy]*)$/);
+    re = m ? new RegExp(m[1], m[2] || 'i') : null;
+    regexCache.set(s, re);
+  }
+  return re;
 }
 
 function resolveTemplate(template: string, bindings: Record<string, string>): string {
@@ -381,6 +404,15 @@ function computeCoverSets(data: any, eventKey: string, opts: EngineOpts): LegRef
   if (!event) return [];
   const sets: LegRef[][][] = [];
   const seen = new Set<string>();
+  // Un seul groupe par sélection, partagé par tous les ensembles du match : sa cote n'est lue
+  // qu'une fois par site (withInfoCache).
+  const groups = new Map<string, LegRef[]>();
+  const groupOf = (l: LegRef): LegRef[] => {
+    const k = `${l.betType}:${l.marketName}:${l.outcomeName}`;
+    let g = groups.get(k);
+    if (!g) { g = withInfoCache([l]); groups.set(k, g); }
+    return g;
+  };
 
   for (const rule of opts.coverageRules) {
     const sideKeys = (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] as const).filter(k => rule[k]);
@@ -440,7 +472,7 @@ function computeCoverSets(data: any, eventKey: string, opts: EngineOpts): LegRef
               const key = legs.map(l => `${l.betType}:${l.marketName}:${l.outcomeName}`).sort().join('|');
               if (seen.has(key)) continue;
               seen.add(key);
-              sets.push(legs.map(l => [l]));
+              sets.push(legs.map(groupOf));
             }
           }
         }
@@ -469,7 +501,8 @@ const MAX_SIDES_IN_COMBO = 4;
 // objet des cotes → objet des règles → match ; un nouveau calcul (worker, API) reçoit des objets
 // neufs, l'ancien cache est libéré avec eux (WeakMap). Les ensembles sont gelés : un appelant qui
 // les modifierait lèverait une erreur au lieu de corrompre le cache.
-interface CoverSetsEntry { all: LegRef[][][]; combo: LegRef[][][] }
+// `repeat` (v7.36.0) : nombre moyen d'ensembles combinables où revient une même sélection (cf. joinLegs).
+interface CoverSetsEntry { all: LegRef[][][]; combo: LegRef[][][]; repeat: number }
 const coverSetsCache = new WeakMap<object, WeakMap<object, Map<string, CoverSetsEntry>>>();
 
 function deepFreeze<T>(x: T): T {
@@ -488,7 +521,9 @@ function coverSetsEntry(data: any, eventKey: string, opts: EngineOpts): CoverSet
   let e = byEvent.get(eventKey);
   if (!e) {
     const all = deepFreeze(computeCoverSets(data, eventKey, opts));
-    e = { all, combo: Object.freeze(all.filter(cs => cs.length <= MAX_SIDES_IN_COMBO)) as LegRef[][][] };
+    const combo = Object.freeze(all.filter(cs => cs.length <= MAX_SIDES_IN_COMBO)) as LegRef[][][];
+    const sides = combo.flat();
+    e = { all, combo, repeat: sides.length ? sides.length / new Set(sides).size : 0 };
     byEvent.set(eventKey, e);
   }
   return e;
@@ -587,7 +622,7 @@ function scoreAsymLightSplits(data: any, eventKeys: string[], opts: EngineOpts, 
       const key = side.map(l => l.betType + '\u0001' + l.marketName + '\u0001' + l.outcomeName).join('\u0002');
       let v = combinedBySide.get(key);
       if (!v) {
-        v = others.map(oc => oc.crossed.map(cross => groupScore(ctx, data, [...side, ...cross], opts)));
+        v = others.map(oc => oc.crossed.map(cross => groupScore(ctx, data, joinLegs(side, cross), opts)));
         combinedBySide.set(key, v);
       }
       return v;
@@ -643,7 +678,7 @@ function buildAsymLightLegs(split: AsymLightSplit): LegRef[][] {
   const combinedGroups: LegRef[][] = [];
   for (const anchorSide of comboSides) {
     for (const otherLegs of otherCrossed) {
-      combinedGroups.push([...anchorSide, ...otherLegs]);
+      combinedGroups.push(joinLegs(anchorSide, otherLegs));
     }
   }
   return [...singleSides, ...combinedGroups];
@@ -787,7 +822,7 @@ function forEachCoverSetCombo(coverSetsPerEvent: LegRef[][][][], fn: (chosen: Le
 function generateCoveringBets(coveringSets: LegRef[][][]): LegRef[][] {
   let result: LegRef[][] = [[]];
   for (const groups of coveringSets) {
-    result = result.flatMap(prev => groups.map(legGroup => [...prev, ...legGroup]));
+    result = result.flatMap(prev => groups.map(legGroup => prev.length ? joinLegs(prev, legGroup) : legGroup));
   }
   return result;
 }
@@ -838,8 +873,46 @@ export interface LegGroupInfo {
   layInfo: LayInfo | null;
 }
 
-// Appelée des millions de fois (D6) : boucles simples, sans allocation hors du résultat.
+// ===== COTES MÉMORISÉES (v7.36.0) =====
+// Un même combiné (ex. « 1 » du match A + « +2,5 » du match B) revient dans de nombreux croisements
+// et répartitions de sites : sur un export de foot, 23 lectures de sa cote en moyenne. Chaque
+// groupe de sélections est donc un objet unique, qui garde ses cotes par site :
+//  - sélections seules : créées par computeCoverSets, gardées avec les covering sets ;
+//  - combinés : créés par joinLegs, gardés le temps d'une combinaison de matchs (computeSimult).
+// Propriété à clé Symbol : ni copiée par postMessage, ni écrite en JSON.
+const INFO_CACHE = Symbol('infoCache');
+type CachedGroup = LegRef[] & { [INFO_CACHE]?: Map<string, LegGroupInfo | null> };
+
+function withInfoCache(g: LegRef[]): LegRef[] {
+  (g as CachedGroup)[INFO_CACHE] = new Map();
+  return g;
+}
+
+// Mémoriser un combiné qui ne revient presque jamais coûte plus que relire sa cote (TOP 14, ~100
+// covering sets par match tous différents : +40 % de temps). Activé par computeSimult si une même
+// combinaison de sélections revient en moyenne au moins JOIN_MIN_REPEAT fois. null = désactivé.
+const JOIN_MIN_REPEAT = 3;
+let joinCache: Map<LegRef[], Map<LegRef[], LegRef[]>> | null = null;
+
+function joinLegs(a: LegRef[], b: LegRef[]): LegRef[] {
+  if (!joinCache) return [...a, ...b];
+  let byB = joinCache.get(a);
+  if (!byB) { byB = new Map(); joinCache.set(a, byB); }
+  let g = byB.get(b);
+  if (!g) { g = withInfoCache([...a, ...b]); byB.set(b, g); }
+  return g;
+}
+
 function legGroupInfo(data: any, legRefs: LegRef[], site: string): LegGroupInfo | null {
+  const cache = (legRefs as CachedGroup)[INFO_CACHE];
+  if (!cache) return readLegGroupInfo(data, legRefs, site);
+  let info = cache.get(site);
+  if (info === undefined) { info = readLegGroupInfo(data, legRefs, site); cache.set(site, info); }
+  return info;
+}
+
+// Appelée des millions de fois (D6) : boucles simples, sans allocation hors du résultat.
+function readLegGroupInfo(data: any, legRefs: LegRef[], site: string): LegGroupInfo | null {
   const n = legRefs.length;
   let hasLay = false;
   for (let i = 0; i < n; i++) if (legRefs[i].betType === 'Lay') { hasLay = true; break; }
@@ -997,11 +1070,11 @@ const betIssueKey = (b: BetDetail): string =>
 
 function resultScenarios(r: CoveringSetResult): Scenario[] {
   if (r.timing === 'simult') {
-    const groups = new Map<string, BetDetail[]>();
+    // Paris de même sélection : même objet `legs`, celui du covering set (v7.36.0, sans clé texte).
+    const groups = new Map<LegRef[], BetDetail[]>();
     for (const b of r.bets) {
-      const k = betIssueKey(b);
-      const g = groups.get(k);
-      if (g) g.push(b); else groups.set(k, [b]);
+      const g = groups.get(b.legs);
+      if (g) g.push(b); else groups.set(b.legs, [b]);
     }
     return [...groups.values()].map(won => ({ placed: r.bets, won }));
   }
@@ -1047,8 +1120,8 @@ function missionIssuesOverLimit(data: any, r: CoveringSetResult, opts: EngineOpt
   for (const [site, cfg] of Object.entries(opts.sites)) {
     const ms = cfg.missions.filter(m => m.importance === 'obligatoire' && (m.objectif === 'gagner' || m.objectif === 'perdre'));
     if (!ms.length) continue;
-    const issues = new Set<string>();
-    for (const b of r.bets) if (ms.some(m => betMeetsMission(data, b, site, m))) issues.add(betIssueKey(b));
+    const issues = new Set<string | LegRef[]>();
+    for (const b of r.bets) if (ms.some(m => betMeetsMission(data, b, site, m))) issues.add(r.timing === 'simult' ? b.legs : betIssueKey(b));
     if (issues.size > max) return true;
   }
   return false;
@@ -2535,7 +2608,7 @@ function coverSetInv(data: any, cs: LegRef[][], sites: string[]): number {
   return inv;
 }
 
-function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progress: Progress, shard?: ComputeShard): CoveringSetResult[] {
+function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progress: Progress, shard?: ComputeShard, limit?: number): CoveringSetResult[] {
   const allEventKeys = Object.keys(data);
   const allSites = Object.keys(opts.sites);
 
@@ -2556,9 +2629,14 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
   const openCats = hasMissionCategories
     ? [...(opts.allowMissionGuaranteed !== false ? ['G'] : []), ...(opts.allowMissionConditional !== false ? ['C'] : [])]
     : [''];
+  // `limit` (v7.36.0, API) : l'appelant ne garde que les `limit` meilleurs résultats, toutes
+  // combinaisons de matchs confondues. Par catégorie, le `limit`-ième meilleur profit déjà trouvé
+  // dans le calcul devient aussi un plancher : rien en dessous ne peut être renvoyé.
+  const overall = new Map<string, ReturnType<typeof makeTopResults>>();
+  const floorOf = (c: string) => Math.max(perCategory.get(c)?.floor() ?? -Infinity, overall.get(c)?.floor() ?? -Infinity);
   const offer = (key: string, r: CoveringSetResult) => {
     // Sous le plancher de toutes les catégories ouvertes : rejeté sans calculer sa catégorie.
-    if (openCats.every(c => r.profit <= (perCategory.get(c)?.floor() ?? -Infinity))) return;
+    if (openCats.every(c => r.profit <= floorOf(c))) return;
     const g = isMissionGuaranteed(data, r, opts);
     if (breaksIssueLimit(data, r, opts, g)) return;
     const cat = g === undefined ? '' : g ? 'G' : 'C';
@@ -2566,6 +2644,11 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
     let top = perCategory.get(cat);
     if (!top) { top = makeTopResults(MAX_RESULTS_PER_COMBO); perCategory.set(cat, top); }
     top.offer(key, r);
+    if (limit) {
+      let all = overall.get(cat);
+      if (!all) { all = makeTopResults(limit); overall.set(cat, all); }
+      all.offer(key, r);
+    }
   };
   // Croisement inutile à calculer (v7.31.0) : sa borne de profit (simultProfitBound) n'atteint le
   // plancher d'aucune catégorie ouverte, ou il ne peut donner aucun résultat (−∞).
@@ -2573,9 +2656,9 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
   // chaque répartition de sites.
   const belowFloors = (b: ProfitBound) => openCats.every(c => {
     const bound = c === 'G' ? b.guaranteed : b.any;
-    return bound === -Infinity || bound + 1e-9 <= (perCategory.get(c)?.floor() ?? -Infinity);
+    return bound === -Infinity || bound + 1e-9 <= floorOf(c);
   });
-  const hasFloor = () => openCats.some(c => (perCategory.get(c)?.floor() ?? -Infinity) > -Infinity);
+  const hasFloor = () => openCats.some(c => floorOf(c) > -Infinity);
   // Sans plancher, rien à comparer : la faisabilité est vérifiée par répartition (trySimult).
   const hopeless = (betsLegsArray: LegRef[][]) => hasFloor() && belowFloors(simultProfitBound(data, betsLegsArray, opts));
   const pruner: SimultPruner = { skip: belowFloors, hasFloor };
@@ -2600,6 +2683,8 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
       const myIdx = globalCounter++;
       if (shard && myIdx % shard.count !== shard.index) return;
       progress.step(detail);
+      const repeat = n === 1 ? 1 : combo.reduce((p, ek) => p * coverSetsEntry(data, ek, opts).repeat, 1);
+      joinCache = repeat >= JOIN_MIN_REPEAT ? new Map() : null;
       const comboKey = combo.slice().sort().join('|');
       const coverSetsPerEvent = combo.map(ek => n === 1 ? getCoverSets(data, ek, opts) : getComboCoverSets(data, ek, opts));
       if (coverSetsPerEvent.some(s => !s.length)) return;
@@ -2664,6 +2749,7 @@ function computeSimult(data: any, opts: EngineOpts, topEvents: string[], progres
       perCategory = new Map();
     });
   }
+  joinCache = null;
 
   return out;
 }
@@ -3162,6 +3248,9 @@ export function compute(
   opts: EngineOpts,
   onProgress?: (detail: string, done: number, total: number) => void,
   shard?: ComputeShard,
+  // Nombre de résultats que l'appelant gardera (API). Le simultané n'en rend alors pas forcément
+  // davantage ; sans limite (interface), jusqu'à MAX_RESULTS_PER_COMBO par combinaison de matchs.
+  limit?: number,
 ): AllResults {
   // Totaux connus d'avance : une seule barre de progression (simultané puis séquentiel).
   const topEvents = opts.allowSimult ? getTopEvents(data, opts) : [];
@@ -3171,7 +3260,7 @@ export function compute(
   const progress = makeProgress(total, onProgress);
 
   // Pas de push(...liste) : au-delà d'environ 100 000 résultats, l'étalement dépasse la pile.
-  const simult = opts.allowSimult ? computeSimult(data, opts, topEvents, progress, shard) : [];
+  const simult = opts.allowSimult ? computeSimult(data, opts, topEvents, progress, shard, limit) : [];
   const seq = seqPrep ? computeSeq(data, opts, seqPrep, progress, shard) : [];
   progress.flush();
 

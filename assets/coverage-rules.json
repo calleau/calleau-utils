@@ -513,6 +513,30 @@
 		]
 	},
 	{
+		"issues": 3,
+		"A": [
+			{ "market": "1X2 Tirs", "issue": "1", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "1X2 Tirs", "issue": "X", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "1X2 Tirs", "issue": "2", "betType": "Back" }
+		]
+	},
+	{
+		"issues": 3,
+		"A": [
+			{ "market": "1X2 Tirs cadrés", "issue": "1", "betType": "Back" }
+		],
+		"B": [
+			{ "market": "1X2 Tirs cadrés", "issue": "X", "betType": "Back" }
+		],
+		"C": [
+			{ "market": "1X2 Tirs cadrés", "issue": "2", "betType": "Back" }
+		]
+	},
+	{
 		"issues": 7,
 		"A": [
 			{ "market": "1X2 MT1", "issue": "1", "betType": "Back" }
